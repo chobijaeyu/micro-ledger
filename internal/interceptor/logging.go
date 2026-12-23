@@ -2,7 +2,6 @@ package interceptor
 
 import (
 	"context"
-	"errors"
 	"log/slog"
 	"time"
 
@@ -40,10 +39,6 @@ func NewLoggingAndErrorInterceptor() connect.ServerInterceptor {
 }
 
 func mapEntError(err error) error {
-	var connectErr *connect.Error
-	if errors.As(err, &connectErr) {
-		return err
-	}
 	switch {
 	case ent.IsNotFound(err):
 		return connect.NewError(connect.CodeNotFound, err.Error())

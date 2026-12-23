@@ -90,7 +90,7 @@ func (s *LedgerServer) CreateExpense(
 		if rawName == "" {
 			continue
 		}
-		t, qErr := tx.Tag.Query().
+		t, qErr := s.db.Tag.Query().
 			Where(tag.HasLedgerWith(ledger.ID(ledgerID)), tag.Name(rawName)).
 			Only(ctx)
 		if ent.IsNotFound(qErr) {
@@ -223,7 +223,7 @@ func (s *LedgerServer) ListExpenses(
 				WithTags().
 				WithItems().
 				WithSplits(func(sq *ent.ExpenseSplitQuery) {
-					sq.WithDebtor().WithItem()
+					sq.WithItem()
 				})
 		}).
 		Only(ctx)
