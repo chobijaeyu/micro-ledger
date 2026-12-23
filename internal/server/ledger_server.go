@@ -5,13 +5,16 @@ import (
 	"fmt"
 	"slices"
 
-	connect "connectrpc.com/connect/v2"
 	"micro-ledger/ent"
 	"micro-ledger/ent/expense"
+	"micro-ledger/ent/expenseitem"
+	"micro-ledger/ent/expensesplit"
 	"micro-ledger/ent/ledger"
 	"micro-ledger/ent/membership"
 	"micro-ledger/ent/tag"
 	ledgerv1 "micro-ledger/gen/ledger/v1"
+
+	connect "connectrpc.com/connect/v2"
 )
 
 type LedgerServer struct {
@@ -296,10 +299,53 @@ func (s *LedgerServer) DeleteExpense(
 	// 4. 在 tx.Commit() 之前，重新查出该账本最新的 Memberships（WithUser）赋值给 updatedMemberships，
 	//    然后调用 tx.Commit()！
 	// =========================================================================
-	var updatedMemberships []*ent.Membership
-	_ = tx
-	err = connect.NewError(connect.CodeUnimplemented, "TODO: implement DeleteExpense core transaction")
-	return nil, err
+	exp, err := tx.Expense.Query().Where(expense.ID(int(msg.ExpenseId))).WithLedger().WithPayer().WithSplits(func(sq *ent.ExpenseSplitQuery) {
+		sq.WithDebtor()
+	}).Only(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	ledgerID := exp.Edges.Ledger.ID
+	payerID := exp.Edges.Payer.ID
+
+	balanceDelta := map[int]int64{
+		payerID: -exp.TotalCents,
+	}
+	for _, sp := range exp.Edges.Splits {
+		balanceDelta[sp.Edges.Debtor.ID] += sp.ShareCents
+	}
+
+	for uid, delta := range balanceDelta {
+		if delta == 0 {
+			continue
+		}
+
+		if err = tx.Membership.Update().Where(membership.LedgerID(ledgerID), membership.UserID(uid)).AddBalanceCents(delta).Exec(ctx); err != nil {
+			return nil, err
+		}
+
+	}
+
+	if _, err = tx.ExpenseSplit.Delete().Where(expensesplit.HasExpenseWith(expense.ID(exp.ID))).Exec(ctx); err != nil {
+		return nil, err
+	}
+
+	if _, err = tx.ExpenseItem.Delete().Where(expenseitem.HasExpenseWith(expense.ID(exp.ID))).Exec(ctx); err != nil {
+		return nil, err
+	}
+
+	if err = tx.Expense.DeleteOneID(exp.ID).Exec(ctx); err != nil {
+		return nil, err
+	}
+
+	updatedMemberships, err := tx.Membership.Query().Where(membership.LedgerID(ledgerID)).WithUser().All(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err = tx.Commit(); err != nil {
+		return nil, err
+	}
 
 	balances := make([]*ledgerv1.MemberBalance, 0, len(updatedMemberships))
 	for _, m := range updatedMemberships {
