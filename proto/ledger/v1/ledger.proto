@@ -1,0 +1,88 @@
+syntax = "proto3";
+
+package ledger.v1;
+
+option go_package = "micro-ledger/gen/ledger/v1;ledgerv1";
+
+enum SplitMode {
+  SPLIT_MODE_UNSPECIFIED = 0;
+  // 整账平分：保留吃喝玩乐明细，但金额由账本全员平分
+  SPLIT_MODE_POOL_EQUAL = 1;
+  // 按项各分各的：如 Costco 小票，每条商品明细各自指定参与分摊的人
+  SPLIT_MODE_ITEMIZED = 2;
+}
+
+message ExpenseItemInput {
+  string name = 1;
+  int64 amount_cents = 2;
+  // 仅在 SPLIT_MODE_ITEMIZED 模式下必填：参与分摊此商品的用户 ID 列表
+  repeated int64 participant_user_ids = 3;
+}
+
+message CreateExpenseRequest {
+  int64 ledger_id = 1;
+  int64 payer_user_id = 2;
+  string title = 3;
+  // 可选：不传则继承 Ledger 的默认 split_mode
+  SplitMode split_mode = 4;
+  // 消费明细（两种模式都可以记明细，保留吃喝玩乐或购物小票细节）
+  repeated ExpenseItemInput items = 5;
+  // 标签名列表（不存在则自动在当前账本下创建）
+  repeated string tags = 6;
+}
+
+message ExpenseSplitView {
+  int64 debtor_user_id = 1;
+  string debtor_name = 2;
+  int64 share_cents = 3;
+  // 按项分摊时关联到的具体明细名称（整账平分时为空）
+  string item_name = 4;
+}
+
+message ExpenseItemView {
+  int64 id = 1;
+  string name = 2;
+  int64 amount_cents = 3;
+}
+
+message ExpenseView {
+  int64 id = 1;
+  int64 ledger_id = 2;
+  string title = 3;
+  int64 total_cents = 4;
+  SplitMode split_mode = 5;
+  int64 payer_user_id = 6;
+  string payer_name = 7;
+  repeated string tags = 8;
+  repeated ExpenseItemView items = 9;
+  repeated ExpenseSplitView splits = 10;
+}
+
+message CreateExpenseResponse {
+  ExpenseView expense = 1;
+}
+
+message ListExpensesRequest {
+  int64 ledger_id = 1;
+}
+
+message MemberBalance {
+  int64 user_id = 1;
+  string user_name = 2;
+  string role = 3;
+  // 正数表示别人欠他，负数表示他欠别人（单位：分）
+  int64 balance_cents = 4;
+}
+
+message ListExpensesResponse {
+  int64 ledger_id = 1;
+  string ledger_name = 2;
+  SplitMode default_split_mode = 3;
+  repeated MemberBalance balances = 4;
+  repeated ExpenseView expenses = 5;
+}
+
+service LedgerService {
+  rpc CreateExpense(CreateExpenseRequest) returns (CreateExpenseResponse);
+  rpc ListExpenses(ListExpensesRequest) returns (ListExpensesResponse);
+}

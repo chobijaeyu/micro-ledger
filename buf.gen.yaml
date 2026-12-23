@@ -1,0 +1,10 @@
+version: v2
+plugins:
+  # 1. 生成纯 Protobuf 消息结构体（*.pb.go）
+  - remote: buf.build/protocolbuffers/go
+    out: gen
+    opt: paths=source_relative
+  # 2. 生成 Connect v2 服务端接口与客户端桩代码（*.connect.go）
+  - remote: buf.build/connectrpc/go
+    out: gen
+    opt: paths=source_relative
