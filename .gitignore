@@ -1,0 +1,14 @@
+# Local SQLite database files
+*.db
+*.db-shm
+*.db-wal
+
+# Compiled binaries
+/bin/
+/micro-ledger
+
+# OS & Editor files
+.DS_Store
+.idea/
+.vscode/
+*.swp
