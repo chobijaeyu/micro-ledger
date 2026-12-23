@@ -1,8 +1,6 @@
 package schema
 
 import (
-	"time"
-
 	"entgo.io/ent"
 	"entgo.io/ent/schema/edge"
 	"entgo.io/ent/schema/field"
@@ -13,18 +11,26 @@ type User struct {
 	ent.Schema
 }
 
+func (User) Mixin() []ent.Mixin {
+	return []ent.Mixin{
+		TimeMixin{},
+	}
+}
+
 func (User) Fields() []ent.Field {
 	return []ent.Field{
 		field.String("name").NotEmpty(),
 		field.String("email").Unique().NotEmpty(),
-		field.Time("created_at").Default(time.Now).Immutable(),
 	}
 }
 
 func (User) Edges() []ent.Edge {
 	return []ent.Edge{
-		// User -> Ledger 是多对多关系，通过 Edge Schema "Membership" 承载角色和余额
 		edge.To("ledgers", Ledger.Type).
 			Through("memberships", Membership.Type),
+		edge.From("paid_expenses", Expense.Type).
+			Ref("payer"),
+		edge.From("expense_splits", ExpenseSplit.Type).
+			Ref("debtor"),
 	}
 }

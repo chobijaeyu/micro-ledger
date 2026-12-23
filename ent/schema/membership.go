@@ -1,8 +1,6 @@
 package schema
 
 import (
-	"time"
-
 	"entgo.io/ent"
 	"entgo.io/ent/schema"
 	"entgo.io/ent/schema/edge"
@@ -15,9 +13,14 @@ type Membership struct {
 	ent.Schema
 }
 
+func (Membership) Mixin() []ent.Mixin {
+	return []ent.Mixin{
+		TimeMixin{},
+	}
+}
+
 func (Membership) Annotations() []schema.Annotation {
 	return []schema.Annotation{
-		// 声明复合主键 (user_id, ledger_id)，防止同一用户重复加入同一个账本
 		field.ID("user_id", "ledger_id"),
 	}
 }
@@ -30,7 +33,6 @@ func (Membership) Fields() []ent.Field {
 			Values("owner", "member").
 			Default("member"),
 		field.Int64("balance_cents").Default(0),
-		field.Time("joined_at").Default(time.Now).Immutable(),
 	}
 }
 
