@@ -17,6 +17,10 @@ import (
 // Membership is the model entity for the Membership schema.
 type Membership struct {
 	config `json:"-"`
+	// CreatedAt holds the value of the "created_at" field.
+	CreatedAt time.Time `json:"created_at,omitempty"`
+	// UpdatedAt holds the value of the "updated_at" field.
+	UpdatedAt time.Time `json:"updated_at,omitempty"`
 	// UserID holds the value of the "user_id" field.
 	UserID int `json:"user_id,omitempty"`
 	// LedgerID holds the value of the "ledger_id" field.
@@ -25,8 +29,6 @@ type Membership struct {
 	Role membership.Role `json:"role,omitempty"`
 	// BalanceCents holds the value of the "balance_cents" field.
 	BalanceCents int64 `json:"balance_cents,omitempty"`
-	// JoinedAt holds the value of the "joined_at" field.
-	JoinedAt time.Time `json:"joined_at,omitempty"`
 	// Edges holds the relations/edges for other nodes in the graph.
 	// The values are being populated by the MembershipQuery when eager-loading is set.
 	Edges        MembershipEdges `json:"edges"`
@@ -75,7 +77,7 @@ func (*Membership) scanValues(columns []string) ([]any, error) {
 			values[i] = new(sql.NullInt64)
 		case membership.FieldRole:
 			values[i] = new(sql.NullString)
-		case membership.FieldJoinedAt:
+		case membership.FieldCreatedAt, membership.FieldUpdatedAt:
 			values[i] = new(sql.NullTime)
 		default:
 			values[i] = new(sql.UnknownType)
@@ -92,6 +94,18 @@ func (_m *Membership) assignValues(columns []string, values []any) error {
 	}
 	for i := range columns {
 		switch columns[i] {
+		case membership.FieldCreatedAt:
+			if value, ok := values[i].(*sql.NullTime); !ok {
+				return fmt.Errorf("unexpected type %T for field created_at", values[i])
+			} else if value.Valid {
+				_m.CreatedAt = value.Time
+			}
+		case membership.FieldUpdatedAt:
+			if value, ok := values[i].(*sql.NullTime); !ok {
+				return fmt.Errorf("unexpected type %T for field updated_at", values[i])
+			} else if value.Valid {
+				_m.UpdatedAt = value.Time
+			}
 		case membership.FieldUserID:
 			if value, ok := values[i].(*sql.NullInt64); !ok {
 				return fmt.Errorf("unexpected type %T for field user_id", values[i])
@@ -115,12 +129,6 @@ func (_m *Membership) assignValues(columns []string, values []any) error {
 				return fmt.Errorf("unexpected type %T for field balance_cents", values[i])
 			} else if value.Valid {
 				_m.BalanceCents = value.Int64
-			}
-		case membership.FieldJoinedAt:
-			if value, ok := values[i].(*sql.NullTime); !ok {
-				return fmt.Errorf("unexpected type %T for field joined_at", values[i])
-			} else if value.Valid {
-				_m.JoinedAt = value.Time
 			}
 		default:
 			_m.selectValues.Set(columns[i], values[i])
@@ -167,6 +175,12 @@ func (_m *Membership) Unwrap() *Membership {
 func (_m *Membership) String() string {
 	var builder strings.Builder
 	builder.WriteString("Membership(")
+	builder.WriteString("created_at=")
+	builder.WriteString(_m.CreatedAt.Format(time.ANSIC))
+	builder.WriteString(", ")
+	builder.WriteString("updated_at=")
+	builder.WriteString(_m.UpdatedAt.Format(time.ANSIC))
+	builder.WriteString(", ")
 	builder.WriteString("user_id=")
 	builder.WriteString(fmt.Sprintf("%v", _m.UserID))
 	builder.WriteString(", ")
@@ -178,9 +192,6 @@ func (_m *Membership) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("balance_cents=")
 	builder.WriteString(fmt.Sprintf("%v", _m.BalanceCents))
-	builder.WriteString(", ")
-	builder.WriteString("joined_at=")
-	builder.WriteString(_m.JoinedAt.Format(time.ANSIC))
 	builder.WriteByte(')')
 	return builder.String()
 }

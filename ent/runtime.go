@@ -3,9 +3,13 @@
 package ent
 
 import (
+	"micro-ledger/ent/expense"
+	"micro-ledger/ent/expenseitem"
+	"micro-ledger/ent/expensesplit"
 	"micro-ledger/ent/ledger"
 	"micro-ledger/ent/membership"
 	"micro-ledger/ent/schema"
+	"micro-ledger/ent/tag"
 	"micro-ledger/ent/user"
 	"time"
 )
@@ -14,28 +18,143 @@ import (
 // (default values, validators, hooks and policies) and stitches it
 // to their package variables.
 func init() {
+	expenseMixin := schema.Expense{}.Mixin()
+	expenseMixinFields0 := expenseMixin[0].Fields()
+	_ = expenseMixinFields0
+	expenseFields := schema.Expense{}.Fields()
+	_ = expenseFields
+	// expenseDescCreatedAt is the schema descriptor for created_at field.
+	expenseDescCreatedAt := expenseMixinFields0[0].Descriptor()
+	// expense.DefaultCreatedAt holds the default value on creation for the created_at field.
+	expense.DefaultCreatedAt = expenseDescCreatedAt.Default.(func() time.Time)
+	// expenseDescUpdatedAt is the schema descriptor for updated_at field.
+	expenseDescUpdatedAt := expenseMixinFields0[1].Descriptor()
+	// expense.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	expense.DefaultUpdatedAt = expenseDescUpdatedAt.Default.(func() time.Time)
+	// expense.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	expense.UpdateDefaultUpdatedAt = expenseDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// expenseDescTitle is the schema descriptor for title field.
+	expenseDescTitle := expenseFields[0].Descriptor()
+	// expense.TitleValidator is a validator for the "title" field. It is called by the builders before save.
+	expense.TitleValidator = expenseDescTitle.Validators[0].(func(string) error)
+	// expenseDescTotalCents is the schema descriptor for total_cents field.
+	expenseDescTotalCents := expenseFields[1].Descriptor()
+	// expense.TotalCentsValidator is a validator for the "total_cents" field. It is called by the builders before save.
+	expense.TotalCentsValidator = expenseDescTotalCents.Validators[0].(func(int64) error)
+	expenseitemMixin := schema.ExpenseItem{}.Mixin()
+	expenseitemMixinFields0 := expenseitemMixin[0].Fields()
+	_ = expenseitemMixinFields0
+	expenseitemFields := schema.ExpenseItem{}.Fields()
+	_ = expenseitemFields
+	// expenseitemDescCreatedAt is the schema descriptor for created_at field.
+	expenseitemDescCreatedAt := expenseitemMixinFields0[0].Descriptor()
+	// expenseitem.DefaultCreatedAt holds the default value on creation for the created_at field.
+	expenseitem.DefaultCreatedAt = expenseitemDescCreatedAt.Default.(func() time.Time)
+	// expenseitemDescUpdatedAt is the schema descriptor for updated_at field.
+	expenseitemDescUpdatedAt := expenseitemMixinFields0[1].Descriptor()
+	// expenseitem.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	expenseitem.DefaultUpdatedAt = expenseitemDescUpdatedAt.Default.(func() time.Time)
+	// expenseitem.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	expenseitem.UpdateDefaultUpdatedAt = expenseitemDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// expenseitemDescName is the schema descriptor for name field.
+	expenseitemDescName := expenseitemFields[0].Descriptor()
+	// expenseitem.NameValidator is a validator for the "name" field. It is called by the builders before save.
+	expenseitem.NameValidator = expenseitemDescName.Validators[0].(func(string) error)
+	// expenseitemDescAmountCents is the schema descriptor for amount_cents field.
+	expenseitemDescAmountCents := expenseitemFields[1].Descriptor()
+	// expenseitem.AmountCentsValidator is a validator for the "amount_cents" field. It is called by the builders before save.
+	expenseitem.AmountCentsValidator = expenseitemDescAmountCents.Validators[0].(func(int64) error)
+	expensesplitMixin := schema.ExpenseSplit{}.Mixin()
+	expensesplitMixinFields0 := expensesplitMixin[0].Fields()
+	_ = expensesplitMixinFields0
+	expensesplitFields := schema.ExpenseSplit{}.Fields()
+	_ = expensesplitFields
+	// expensesplitDescCreatedAt is the schema descriptor for created_at field.
+	expensesplitDescCreatedAt := expensesplitMixinFields0[0].Descriptor()
+	// expensesplit.DefaultCreatedAt holds the default value on creation for the created_at field.
+	expensesplit.DefaultCreatedAt = expensesplitDescCreatedAt.Default.(func() time.Time)
+	// expensesplitDescUpdatedAt is the schema descriptor for updated_at field.
+	expensesplitDescUpdatedAt := expensesplitMixinFields0[1].Descriptor()
+	// expensesplit.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	expensesplit.DefaultUpdatedAt = expensesplitDescUpdatedAt.Default.(func() time.Time)
+	// expensesplit.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	expensesplit.UpdateDefaultUpdatedAt = expensesplitDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// expensesplitDescShareCents is the schema descriptor for share_cents field.
+	expensesplitDescShareCents := expensesplitFields[0].Descriptor()
+	// expensesplit.ShareCentsValidator is a validator for the "share_cents" field. It is called by the builders before save.
+	expensesplit.ShareCentsValidator = expensesplitDescShareCents.Validators[0].(func(int64) error)
+	ledgerMixin := schema.Ledger{}.Mixin()
+	ledgerMixinFields0 := ledgerMixin[0].Fields()
+	_ = ledgerMixinFields0
 	ledgerFields := schema.Ledger{}.Fields()
 	_ = ledgerFields
+	// ledgerDescCreatedAt is the schema descriptor for created_at field.
+	ledgerDescCreatedAt := ledgerMixinFields0[0].Descriptor()
+	// ledger.DefaultCreatedAt holds the default value on creation for the created_at field.
+	ledger.DefaultCreatedAt = ledgerDescCreatedAt.Default.(func() time.Time)
+	// ledgerDescUpdatedAt is the schema descriptor for updated_at field.
+	ledgerDescUpdatedAt := ledgerMixinFields0[1].Descriptor()
+	// ledger.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	ledger.DefaultUpdatedAt = ledgerDescUpdatedAt.Default.(func() time.Time)
+	// ledger.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	ledger.UpdateDefaultUpdatedAt = ledgerDescUpdatedAt.UpdateDefault.(func() time.Time)
 	// ledgerDescName is the schema descriptor for name field.
 	ledgerDescName := ledgerFields[0].Descriptor()
 	// ledger.NameValidator is a validator for the "name" field. It is called by the builders before save.
 	ledger.NameValidator = ledgerDescName.Validators[0].(func(string) error)
-	// ledgerDescCreatedAt is the schema descriptor for created_at field.
-	ledgerDescCreatedAt := ledgerFields[2].Descriptor()
-	// ledger.DefaultCreatedAt holds the default value on creation for the created_at field.
-	ledger.DefaultCreatedAt = ledgerDescCreatedAt.Default.(func() time.Time)
+	membershipMixin := schema.Membership{}.Mixin()
+	membershipMixinFields0 := membershipMixin[0].Fields()
+	_ = membershipMixinFields0
 	membershipFields := schema.Membership{}.Fields()
 	_ = membershipFields
+	// membershipDescCreatedAt is the schema descriptor for created_at field.
+	membershipDescCreatedAt := membershipMixinFields0[0].Descriptor()
+	// membership.DefaultCreatedAt holds the default value on creation for the created_at field.
+	membership.DefaultCreatedAt = membershipDescCreatedAt.Default.(func() time.Time)
+	// membershipDescUpdatedAt is the schema descriptor for updated_at field.
+	membershipDescUpdatedAt := membershipMixinFields0[1].Descriptor()
+	// membership.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	membership.DefaultUpdatedAt = membershipDescUpdatedAt.Default.(func() time.Time)
+	// membership.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	membership.UpdateDefaultUpdatedAt = membershipDescUpdatedAt.UpdateDefault.(func() time.Time)
 	// membershipDescBalanceCents is the schema descriptor for balance_cents field.
 	membershipDescBalanceCents := membershipFields[3].Descriptor()
 	// membership.DefaultBalanceCents holds the default value on creation for the balance_cents field.
 	membership.DefaultBalanceCents = membershipDescBalanceCents.Default.(int64)
-	// membershipDescJoinedAt is the schema descriptor for joined_at field.
-	membershipDescJoinedAt := membershipFields[4].Descriptor()
-	// membership.DefaultJoinedAt holds the default value on creation for the joined_at field.
-	membership.DefaultJoinedAt = membershipDescJoinedAt.Default.(func() time.Time)
+	tagMixin := schema.Tag{}.Mixin()
+	tagMixinFields0 := tagMixin[0].Fields()
+	_ = tagMixinFields0
+	tagFields := schema.Tag{}.Fields()
+	_ = tagFields
+	// tagDescCreatedAt is the schema descriptor for created_at field.
+	tagDescCreatedAt := tagMixinFields0[0].Descriptor()
+	// tag.DefaultCreatedAt holds the default value on creation for the created_at field.
+	tag.DefaultCreatedAt = tagDescCreatedAt.Default.(func() time.Time)
+	// tagDescUpdatedAt is the schema descriptor for updated_at field.
+	tagDescUpdatedAt := tagMixinFields0[1].Descriptor()
+	// tag.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	tag.DefaultUpdatedAt = tagDescUpdatedAt.Default.(func() time.Time)
+	// tag.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	tag.UpdateDefaultUpdatedAt = tagDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// tagDescName is the schema descriptor for name field.
+	tagDescName := tagFields[0].Descriptor()
+	// tag.NameValidator is a validator for the "name" field. It is called by the builders before save.
+	tag.NameValidator = tagDescName.Validators[0].(func(string) error)
+	userMixin := schema.User{}.Mixin()
+	userMixinFields0 := userMixin[0].Fields()
+	_ = userMixinFields0
 	userFields := schema.User{}.Fields()
 	_ = userFields
+	// userDescCreatedAt is the schema descriptor for created_at field.
+	userDescCreatedAt := userMixinFields0[0].Descriptor()
+	// user.DefaultCreatedAt holds the default value on creation for the created_at field.
+	user.DefaultCreatedAt = userDescCreatedAt.Default.(func() time.Time)
+	// userDescUpdatedAt is the schema descriptor for updated_at field.
+	userDescUpdatedAt := userMixinFields0[1].Descriptor()
+	// user.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	user.DefaultUpdatedAt = userDescUpdatedAt.Default.(func() time.Time)
+	// user.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	user.UpdateDefaultUpdatedAt = userDescUpdatedAt.UpdateDefault.(func() time.Time)
 	// userDescName is the schema descriptor for name field.
 	userDescName := userFields[0].Descriptor()
 	// user.NameValidator is a validator for the "name" field. It is called by the builders before save.
@@ -44,8 +163,4 @@ func init() {
 	userDescEmail := userFields[1].Descriptor()
 	// user.EmailValidator is a validator for the "email" field. It is called by the builders before save.
 	user.EmailValidator = userDescEmail.Validators[0].(func(string) error)
-	// userDescCreatedAt is the schema descriptor for created_at field.
-	userDescCreatedAt := userFields[2].Descriptor()
-	// user.DefaultCreatedAt holds the default value on creation for the created_at field.
-	user.DefaultCreatedAt = userDescCreatedAt.Default.(func() time.Time)
 }

@@ -6,11 +6,23 @@ import (
 	"entgo.io/ent/dialect/sql"
 )
 
+// Expense is the predicate function for expense builders.
+type Expense func(*sql.Selector)
+
+// ExpenseItem is the predicate function for expenseitem builders.
+type ExpenseItem func(*sql.Selector)
+
+// ExpenseSplit is the predicate function for expensesplit builders.
+type ExpenseSplit func(*sql.Selector)
+
 // Ledger is the predicate function for ledger builders.
 type Ledger func(*sql.Selector)
 
 // Membership is the predicate function for membership builders.
 type Membership func(*sql.Selector)
+
+// Tag is the predicate function for tag builders.
+type Tag func(*sql.Selector)
 
 // User is the predicate function for user builders.
 type User func(*sql.Selector)

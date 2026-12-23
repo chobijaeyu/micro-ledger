@@ -14,14 +14,20 @@ const (
 	Label = "user"
 	// FieldID holds the string denoting the id field in the database.
 	FieldID = "id"
+	// FieldCreatedAt holds the string denoting the created_at field in the database.
+	FieldCreatedAt = "created_at"
+	// FieldUpdatedAt holds the string denoting the updated_at field in the database.
+	FieldUpdatedAt = "updated_at"
 	// FieldName holds the string denoting the name field in the database.
 	FieldName = "name"
 	// FieldEmail holds the string denoting the email field in the database.
 	FieldEmail = "email"
-	// FieldCreatedAt holds the string denoting the created_at field in the database.
-	FieldCreatedAt = "created_at"
 	// EdgeLedgers holds the string denoting the ledgers edge name in mutations.
 	EdgeLedgers = "ledgers"
+	// EdgePaidExpenses holds the string denoting the paid_expenses edge name in mutations.
+	EdgePaidExpenses = "paid_expenses"
+	// EdgeExpenseSplits holds the string denoting the expense_splits edge name in mutations.
+	EdgeExpenseSplits = "expense_splits"
 	// EdgeMemberships holds the string denoting the memberships edge name in mutations.
 	EdgeMemberships = "memberships"
 	// Table holds the table name of the user in the database.
@@ -31,6 +37,20 @@ const (
 	// LedgersInverseTable is the table name for the Ledger entity.
 	// It exists in this package in order to avoid circular dependency with the "ledger" package.
 	LedgersInverseTable = "ledgers"
+	// PaidExpensesTable is the table that holds the paid_expenses relation/edge.
+	PaidExpensesTable = "expenses"
+	// PaidExpensesInverseTable is the table name for the Expense entity.
+	// It exists in this package in order to avoid circular dependency with the "expense" package.
+	PaidExpensesInverseTable = "expenses"
+	// PaidExpensesColumn is the table column denoting the paid_expenses relation/edge.
+	PaidExpensesColumn = "expense_payer"
+	// ExpenseSplitsTable is the table that holds the expense_splits relation/edge.
+	ExpenseSplitsTable = "expense_splits"
+	// ExpenseSplitsInverseTable is the table name for the ExpenseSplit entity.
+	// It exists in this package in order to avoid circular dependency with the "expensesplit" package.
+	ExpenseSplitsInverseTable = "expense_splits"
+	// ExpenseSplitsColumn is the table column denoting the expense_splits relation/edge.
+	ExpenseSplitsColumn = "expense_split_debtor"
 	// MembershipsTable is the table that holds the memberships relation/edge.
 	MembershipsTable = "memberships"
 	// MembershipsInverseTable is the table name for the Membership entity.
@@ -43,9 +63,10 @@ const (
 // Columns holds all SQL columns for user fields.
 var Columns = []string{
 	FieldID,
+	FieldCreatedAt,
+	FieldUpdatedAt,
 	FieldName,
 	FieldEmail,
-	FieldCreatedAt,
 }
 
 var (
@@ -65,12 +86,16 @@ func ValidColumn(column string) bool {
 }
 
 var (
+	// DefaultCreatedAt holds the default value on creation for the "created_at" field.
+	DefaultCreatedAt func() time.Time
+	// DefaultUpdatedAt holds the default value on creation for the "updated_at" field.
+	DefaultUpdatedAt func() time.Time
+	// UpdateDefaultUpdatedAt holds the default value on update for the "updated_at" field.
+	UpdateDefaultUpdatedAt func() time.Time
 	// NameValidator is a validator for the "name" field. It is called by the builders before save.
 	NameValidator func(string) error
 	// EmailValidator is a validator for the "email" field. It is called by the builders before save.
 	EmailValidator func(string) error
-	// DefaultCreatedAt holds the default value on creation for the "created_at" field.
-	DefaultCreatedAt func() time.Time
 )
 
 // OrderOption defines the ordering options for the User queries.
@@ -81,6 +106,16 @@ func ByID(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldID, opts...).ToFunc()
 }
 
+// ByCreatedAt orders the results by the created_at field.
+func ByCreatedAt(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldCreatedAt, opts...).ToFunc()
+}
+
+// ByUpdatedAt orders the results by the updated_at field.
+func ByUpdatedAt(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldUpdatedAt, opts...).ToFunc()
+}
+
 // ByName orders the results by the name field.
 func ByName(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldName, opts...).ToFunc()
@@ -89,11 +124,6 @@ func ByName(opts ...sql.OrderTermOption) OrderOption {
 // ByEmail orders the results by the email field.
 func ByEmail(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldEmail, opts...).ToFunc()
-}
-
-// ByCreatedAt orders the results by the created_at field.
-func ByCreatedAt(opts ...sql.OrderTermOption) OrderOption {
-	return sql.OrderByField(FieldCreatedAt, opts...).ToFunc()
 }
 
 // ByLedgersCount orders the results by ledgers count.
@@ -107,6 +137,34 @@ func ByLedgersCount(opts ...sql.OrderTermOption) OrderOption {
 func ByLedgers(term sql.OrderTerm, terms ...sql.OrderTerm) OrderOption {
 	return func(s *sql.Selector) {
 		sqlgraph.OrderByNeighborTerms(s, newLedgersStep(), append([]sql.OrderTerm{term}, terms...)...)
+	}
+}
+
+// ByPaidExpensesCount orders the results by paid_expenses count.
+func ByPaidExpensesCount(opts ...sql.OrderTermOption) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborsCount(s, newPaidExpensesStep(), opts...)
+	}
+}
+
+// ByPaidExpenses orders the results by paid_expenses terms.
+func ByPaidExpenses(term sql.OrderTerm, terms ...sql.OrderTerm) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborTerms(s, newPaidExpensesStep(), append([]sql.OrderTerm{term}, terms...)...)
+	}
+}
+
+// ByExpenseSplitsCount orders the results by expense_splits count.
+func ByExpenseSplitsCount(opts ...sql.OrderTermOption) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborsCount(s, newExpenseSplitsStep(), opts...)
+	}
+}
+
+// ByExpenseSplits orders the results by expense_splits terms.
+func ByExpenseSplits(term sql.OrderTerm, terms ...sql.OrderTerm) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborTerms(s, newExpenseSplitsStep(), append([]sql.OrderTerm{term}, terms...)...)
 	}
 }
 
@@ -128,6 +186,20 @@ func newLedgersStep() *sqlgraph.Step {
 		sqlgraph.From(Table, FieldID),
 		sqlgraph.To(LedgersInverseTable, FieldID),
 		sqlgraph.Edge(sqlgraph.M2M, false, LedgersTable, LedgersPrimaryKey...),
+	)
+}
+func newPaidExpensesStep() *sqlgraph.Step {
+	return sqlgraph.NewStep(
+		sqlgraph.From(Table, FieldID),
+		sqlgraph.To(PaidExpensesInverseTable, FieldID),
+		sqlgraph.Edge(sqlgraph.O2M, true, PaidExpensesTable, PaidExpensesColumn),
+	)
+}
+func newExpenseSplitsStep() *sqlgraph.Step {
+	return sqlgraph.NewStep(
+		sqlgraph.From(Table, FieldID),
+		sqlgraph.To(ExpenseSplitsInverseTable, FieldID),
+		sqlgraph.Edge(sqlgraph.O2M, true, ExpenseSplitsTable, ExpenseSplitsColumn),
 	)
 }
 func newMembershipsStep() *sqlgraph.Step {

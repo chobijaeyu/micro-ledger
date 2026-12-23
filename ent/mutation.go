@@ -6,9 +6,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"micro-ledger/ent/expense"
+	"micro-ledger/ent/expenseitem"
+	"micro-ledger/ent/expensesplit"
 	"micro-ledger/ent/ledger"
 	"micro-ledger/ent/membership"
 	"micro-ledger/ent/predicate"
+	"micro-ledger/ent/tag"
 	"micro-ledger/ent/user"
 	"sync"
 	"time"
@@ -26,27 +30,2324 @@ const (
 	OpUpdateOne = ent.OpUpdateOne
 
 	// Node types.
-	TypeLedger     = "Ledger"
-	TypeMembership = "Membership"
-	TypeUser       = "User"
+	TypeExpense      = "Expense"
+	TypeExpenseItem  = "ExpenseItem"
+	TypeExpenseSplit = "ExpenseSplit"
+	TypeLedger       = "Ledger"
+	TypeMembership   = "Membership"
+	TypeTag          = "Tag"
+	TypeUser         = "User"
 )
+
+// ExpenseMutation represents an operation that mutates the Expense nodes in the graph.
+type ExpenseMutation struct {
+	config
+	op             Op
+	typ            string
+	id             *int
+	created_at     *time.Time
+	updated_at     *time.Time
+	title          *string
+	total_cents    *int64
+	addtotal_cents *int64
+	split_mode     *expense.SplitMode
+	clearedFields  map[string]struct{}
+	ledger         *int
+	clearedledger  bool
+	payer          *int
+	clearedpayer   bool
+	items          map[int]struct{}
+	removeditems   map[int]struct{}
+	cleareditems   bool
+	splits         map[int]struct{}
+	removedsplits  map[int]struct{}
+	clearedsplits  bool
+	tags           map[int]struct{}
+	removedtags    map[int]struct{}
+	clearedtags    bool
+	done           bool
+	oldValue       func(context.Context) (*Expense, error)
+	predicates     []predicate.Expense
+}
+
+var _ ent.Mutation = (*ExpenseMutation)(nil)
+
+// expenseOption allows management of the mutation configuration using functional options.
+type expenseOption func(*ExpenseMutation)
+
+// newExpenseMutation creates new mutation for the Expense entity.
+func newExpenseMutation(c config, op Op, opts ...expenseOption) *ExpenseMutation {
+	m := &ExpenseMutation{
+		config:        c,
+		op:            op,
+		typ:           TypeExpense,
+		clearedFields: make(map[string]struct{}),
+	}
+	for _, opt := range opts {
+		opt(m)
+	}
+	return m
+}
+
+// withExpenseID sets the ID field of the mutation.
+func withExpenseID(id int) expenseOption {
+	return func(m *ExpenseMutation) {
+		var (
+			err   error
+			once  sync.Once
+			value *Expense
+		)
+		m.oldValue = func(ctx context.Context) (*Expense, error) {
+			once.Do(func() {
+				if m.done {
+					err = errors.New("querying old values post mutation is not allowed")
+				} else {
+					value, err = m.Client().Expense.Get(ctx, id)
+				}
+			})
+			return value, err
+		}
+		m.id = &id
+	}
+}
+
+// withExpense sets the old Expense of the mutation.
+func withExpense(node *Expense) expenseOption {
+	return func(m *ExpenseMutation) {
+		m.oldValue = func(context.Context) (*Expense, error) {
+			return node, nil
+		}
+		m.id = &node.ID
+	}
+}
+
+// Client returns a new `ent.Client` from the mutation. If the mutation was
+// executed in a transaction (ent.Tx), a transactional client is returned.
+func (m ExpenseMutation) Client() *Client {
+	client := &Client{config: m.config}
+	client.init()
+	return client
+}
+
+// Tx returns an `ent.Tx` for mutations that were executed in transactions;
+// it returns an error otherwise.
+func (m ExpenseMutation) Tx() (*Tx, error) {
+	if _, ok := m.driver.(*txDriver); !ok {
+		return nil, errors.New("ent: mutation is not running in a transaction")
+	}
+	tx := &Tx{config: m.config}
+	tx.init()
+	return tx, nil
+}
+
+// ID returns the ID value in the mutation. Note that the ID is only available
+// if it was provided to the builder or after it was returned from the database.
+func (m *ExpenseMutation) ID() (id int, exists bool) {
+	if m.id == nil {
+		return
+	}
+	return *m.id, true
+}
+
+// IDs queries the database and returns the entity ids that match the mutation's predicate.
+// That means, if the mutation is applied within a transaction with an isolation level such
+// as sql.LevelSerializable, the returned ids match the ids of the rows that will be updated
+// or updated by the mutation.
+func (m *ExpenseMutation) IDs(ctx context.Context) ([]int, error) {
+	switch {
+	case m.op.Is(OpUpdateOne | OpDeleteOne):
+		id, exists := m.ID()
+		if exists {
+			return []int{id}, nil
+		}
+		fallthrough
+	case m.op.Is(OpUpdate | OpDelete):
+		return m.Client().Expense.Query().Where(m.predicates...).IDs(ctx)
+	default:
+		return nil, fmt.Errorf("IDs is not allowed on %s operations", m.op)
+	}
+}
+
+// SetCreatedAt sets the "created_at" field.
+func (m *ExpenseMutation) SetCreatedAt(t time.Time) {
+	m.created_at = &t
+}
+
+// CreatedAt returns the value of the "created_at" field in the mutation.
+func (m *ExpenseMutation) CreatedAt() (r time.Time, exists bool) {
+	v := m.created_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCreatedAt returns the old "created_at" field's value of the Expense entity.
+// If the Expense object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ExpenseMutation) OldCreatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCreatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCreatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCreatedAt: %w", err)
+	}
+	return oldValue.CreatedAt, nil
+}
+
+// ResetCreatedAt resets all changes to the "created_at" field.
+func (m *ExpenseMutation) ResetCreatedAt() {
+	m.created_at = nil
+}
+
+// SetUpdatedAt sets the "updated_at" field.
+func (m *ExpenseMutation) SetUpdatedAt(t time.Time) {
+	m.updated_at = &t
+}
+
+// UpdatedAt returns the value of the "updated_at" field in the mutation.
+func (m *ExpenseMutation) UpdatedAt() (r time.Time, exists bool) {
+	v := m.updated_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldUpdatedAt returns the old "updated_at" field's value of the Expense entity.
+// If the Expense object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ExpenseMutation) OldUpdatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldUpdatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldUpdatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldUpdatedAt: %w", err)
+	}
+	return oldValue.UpdatedAt, nil
+}
+
+// ResetUpdatedAt resets all changes to the "updated_at" field.
+func (m *ExpenseMutation) ResetUpdatedAt() {
+	m.updated_at = nil
+}
+
+// SetTitle sets the "title" field.
+func (m *ExpenseMutation) SetTitle(s string) {
+	m.title = &s
+}
+
+// Title returns the value of the "title" field in the mutation.
+func (m *ExpenseMutation) Title() (r string, exists bool) {
+	v := m.title
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldTitle returns the old "title" field's value of the Expense entity.
+// If the Expense object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ExpenseMutation) OldTitle(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldTitle is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldTitle requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldTitle: %w", err)
+	}
+	return oldValue.Title, nil
+}
+
+// ResetTitle resets all changes to the "title" field.
+func (m *ExpenseMutation) ResetTitle() {
+	m.title = nil
+}
+
+// SetTotalCents sets the "total_cents" field.
+func (m *ExpenseMutation) SetTotalCents(i int64) {
+	m.total_cents = &i
+	m.addtotal_cents = nil
+}
+
+// TotalCents returns the value of the "total_cents" field in the mutation.
+func (m *ExpenseMutation) TotalCents() (r int64, exists bool) {
+	v := m.total_cents
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldTotalCents returns the old "total_cents" field's value of the Expense entity.
+// If the Expense object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ExpenseMutation) OldTotalCents(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldTotalCents is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldTotalCents requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldTotalCents: %w", err)
+	}
+	return oldValue.TotalCents, nil
+}
+
+// AddTotalCents adds i to the "total_cents" field.
+func (m *ExpenseMutation) AddTotalCents(i int64) {
+	if m.addtotal_cents != nil {
+		*m.addtotal_cents += i
+	} else {
+		m.addtotal_cents = &i
+	}
+}
+
+// AddedTotalCents returns the value that was added to the "total_cents" field in this mutation.
+func (m *ExpenseMutation) AddedTotalCents() (r int64, exists bool) {
+	v := m.addtotal_cents
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetTotalCents resets all changes to the "total_cents" field.
+func (m *ExpenseMutation) ResetTotalCents() {
+	m.total_cents = nil
+	m.addtotal_cents = nil
+}
+
+// SetSplitMode sets the "split_mode" field.
+func (m *ExpenseMutation) SetSplitMode(em expense.SplitMode) {
+	m.split_mode = &em
+}
+
+// SplitMode returns the value of the "split_mode" field in the mutation.
+func (m *ExpenseMutation) SplitMode() (r expense.SplitMode, exists bool) {
+	v := m.split_mode
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldSplitMode returns the old "split_mode" field's value of the Expense entity.
+// If the Expense object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ExpenseMutation) OldSplitMode(ctx context.Context) (v expense.SplitMode, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldSplitMode is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldSplitMode requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldSplitMode: %w", err)
+	}
+	return oldValue.SplitMode, nil
+}
+
+// ResetSplitMode resets all changes to the "split_mode" field.
+func (m *ExpenseMutation) ResetSplitMode() {
+	m.split_mode = nil
+}
+
+// SetLedgerID sets the "ledger" edge to the Ledger entity by id.
+func (m *ExpenseMutation) SetLedgerID(id int) {
+	m.ledger = &id
+}
+
+// ClearLedger clears the "ledger" edge to the Ledger entity.
+func (m *ExpenseMutation) ClearLedger() {
+	m.clearedledger = true
+}
+
+// LedgerCleared reports if the "ledger" edge to the Ledger entity was cleared.
+func (m *ExpenseMutation) LedgerCleared() bool {
+	return m.clearedledger
+}
+
+// LedgerID returns the "ledger" edge ID in the mutation.
+func (m *ExpenseMutation) LedgerID() (id int, exists bool) {
+	if m.ledger != nil {
+		return *m.ledger, true
+	}
+	return
+}
+
+// LedgerIDs returns the "ledger" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// LedgerID instead. It exists only for internal usage by the builders.
+func (m *ExpenseMutation) LedgerIDs() (ids []int) {
+	if id := m.ledger; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetLedger resets all changes to the "ledger" edge.
+func (m *ExpenseMutation) ResetLedger() {
+	m.ledger = nil
+	m.clearedledger = false
+}
+
+// SetPayerID sets the "payer" edge to the User entity by id.
+func (m *ExpenseMutation) SetPayerID(id int) {
+	m.payer = &id
+}
+
+// ClearPayer clears the "payer" edge to the User entity.
+func (m *ExpenseMutation) ClearPayer() {
+	m.clearedpayer = true
+}
+
+// PayerCleared reports if the "payer" edge to the User entity was cleared.
+func (m *ExpenseMutation) PayerCleared() bool {
+	return m.clearedpayer
+}
+
+// PayerID returns the "payer" edge ID in the mutation.
+func (m *ExpenseMutation) PayerID() (id int, exists bool) {
+	if m.payer != nil {
+		return *m.payer, true
+	}
+	return
+}
+
+// PayerIDs returns the "payer" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// PayerID instead. It exists only for internal usage by the builders.
+func (m *ExpenseMutation) PayerIDs() (ids []int) {
+	if id := m.payer; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetPayer resets all changes to the "payer" edge.
+func (m *ExpenseMutation) ResetPayer() {
+	m.payer = nil
+	m.clearedpayer = false
+}
+
+// AddItemIDs adds the "items" edge to the ExpenseItem entity by ids.
+func (m *ExpenseMutation) AddItemIDs(ids ...int) {
+	if m.items == nil {
+		m.items = make(map[int]struct{})
+	}
+	for i := range ids {
+		m.items[ids[i]] = struct{}{}
+	}
+}
+
+// ClearItems clears the "items" edge to the ExpenseItem entity.
+func (m *ExpenseMutation) ClearItems() {
+	m.cleareditems = true
+}
+
+// ItemsCleared reports if the "items" edge to the ExpenseItem entity was cleared.
+func (m *ExpenseMutation) ItemsCleared() bool {
+	return m.cleareditems
+}
+
+// RemoveItemIDs removes the "items" edge to the ExpenseItem entity by IDs.
+func (m *ExpenseMutation) RemoveItemIDs(ids ...int) {
+	if m.removeditems == nil {
+		m.removeditems = make(map[int]struct{})
+	}
+	for i := range ids {
+		delete(m.items, ids[i])
+		m.removeditems[ids[i]] = struct{}{}
+	}
+}
+
+// RemovedItems returns the removed IDs of the "items" edge to the ExpenseItem entity.
+func (m *ExpenseMutation) RemovedItemsIDs() (ids []int) {
+	for id := range m.removeditems {
+		ids = append(ids, id)
+	}
+	return
+}
+
+// ItemsIDs returns the "items" edge IDs in the mutation.
+func (m *ExpenseMutation) ItemsIDs() (ids []int) {
+	for id := range m.items {
+		ids = append(ids, id)
+	}
+	return
+}
+
+// ResetItems resets all changes to the "items" edge.
+func (m *ExpenseMutation) ResetItems() {
+	m.items = nil
+	m.cleareditems = false
+	m.removeditems = nil
+}
+
+// AddSplitIDs adds the "splits" edge to the ExpenseSplit entity by ids.
+func (m *ExpenseMutation) AddSplitIDs(ids ...int) {
+	if m.splits == nil {
+		m.splits = make(map[int]struct{})
+	}
+	for i := range ids {
+		m.splits[ids[i]] = struct{}{}
+	}
+}
+
+// ClearSplits clears the "splits" edge to the ExpenseSplit entity.
+func (m *ExpenseMutation) ClearSplits() {
+	m.clearedsplits = true
+}
+
+// SplitsCleared reports if the "splits" edge to the ExpenseSplit entity was cleared.
+func (m *ExpenseMutation) SplitsCleared() bool {
+	return m.clearedsplits
+}
+
+// RemoveSplitIDs removes the "splits" edge to the ExpenseSplit entity by IDs.
+func (m *ExpenseMutation) RemoveSplitIDs(ids ...int) {
+	if m.removedsplits == nil {
+		m.removedsplits = make(map[int]struct{})
+	}
+	for i := range ids {
+		delete(m.splits, ids[i])
+		m.removedsplits[ids[i]] = struct{}{}
+	}
+}
+
+// RemovedSplits returns the removed IDs of the "splits" edge to the ExpenseSplit entity.
+func (m *ExpenseMutation) RemovedSplitsIDs() (ids []int) {
+	for id := range m.removedsplits {
+		ids = append(ids, id)
+	}
+	return
+}
+
+// SplitsIDs returns the "splits" edge IDs in the mutation.
+func (m *ExpenseMutation) SplitsIDs() (ids []int) {
+	for id := range m.splits {
+		ids = append(ids, id)
+	}
+	return
+}
+
+// ResetSplits resets all changes to the "splits" edge.
+func (m *ExpenseMutation) ResetSplits() {
+	m.splits = nil
+	m.clearedsplits = false
+	m.removedsplits = nil
+}
+
+// AddTagIDs adds the "tags" edge to the Tag entity by ids.
+func (m *ExpenseMutation) AddTagIDs(ids ...int) {
+	if m.tags == nil {
+		m.tags = make(map[int]struct{})
+	}
+	for i := range ids {
+		m.tags[ids[i]] = struct{}{}
+	}
+}
+
+// ClearTags clears the "tags" edge to the Tag entity.
+func (m *ExpenseMutation) ClearTags() {
+	m.clearedtags = true
+}
+
+// TagsCleared reports if the "tags" edge to the Tag entity was cleared.
+func (m *ExpenseMutation) TagsCleared() bool {
+	return m.clearedtags
+}
+
+// RemoveTagIDs removes the "tags" edge to the Tag entity by IDs.
+func (m *ExpenseMutation) RemoveTagIDs(ids ...int) {
+	if m.removedtags == nil {
+		m.removedtags = make(map[int]struct{})
+	}
+	for i := range ids {
+		delete(m.tags, ids[i])
+		m.removedtags[ids[i]] = struct{}{}
+	}
+}
+
+// RemovedTags returns the removed IDs of the "tags" edge to the Tag entity.
+func (m *ExpenseMutation) RemovedTagsIDs() (ids []int) {
+	for id := range m.removedtags {
+		ids = append(ids, id)
+	}
+	return
+}
+
+// TagsIDs returns the "tags" edge IDs in the mutation.
+func (m *ExpenseMutation) TagsIDs() (ids []int) {
+	for id := range m.tags {
+		ids = append(ids, id)
+	}
+	return
+}
+
+// ResetTags resets all changes to the "tags" edge.
+func (m *ExpenseMutation) ResetTags() {
+	m.tags = nil
+	m.clearedtags = false
+	m.removedtags = nil
+}
+
+// Where appends a list predicates to the ExpenseMutation builder.
+func (m *ExpenseMutation) Where(ps ...predicate.Expense) {
+	m.predicates = append(m.predicates, ps...)
+}
+
+// WhereP appends storage-level predicates to the ExpenseMutation builder. Using this method,
+// users can use type-assertion to append predicates that do not depend on any generated package.
+func (m *ExpenseMutation) WhereP(ps ...func(*sql.Selector)) {
+	p := make([]predicate.Expense, len(ps))
+	for i := range ps {
+		p[i] = ps[i]
+	}
+	m.Where(p...)
+}
+
+// Op returns the operation name.
+func (m *ExpenseMutation) Op() Op {
+	return m.op
+}
+
+// SetOp allows setting the mutation operation.
+func (m *ExpenseMutation) SetOp(op Op) {
+	m.op = op
+}
+
+// Type returns the node type of this mutation (Expense).
+func (m *ExpenseMutation) Type() string {
+	return m.typ
+}
+
+// Fields returns all fields that were changed during this mutation. Note that in
+// order to get all numeric fields that were incremented/decremented, call
+// AddedFields().
+func (m *ExpenseMutation) Fields() []string {
+	fields := make([]string, 0, 5)
+	if m.created_at != nil {
+		fields = append(fields, expense.FieldCreatedAt)
+	}
+	if m.updated_at != nil {
+		fields = append(fields, expense.FieldUpdatedAt)
+	}
+	if m.title != nil {
+		fields = append(fields, expense.FieldTitle)
+	}
+	if m.total_cents != nil {
+		fields = append(fields, expense.FieldTotalCents)
+	}
+	if m.split_mode != nil {
+		fields = append(fields, expense.FieldSplitMode)
+	}
+	return fields
+}
+
+// Field returns the value of a field with the given name. The second boolean
+// return value indicates that this field was not set, or was not defined in the
+// schema.
+func (m *ExpenseMutation) Field(name string) (ent.Value, bool) {
+	switch name {
+	case expense.FieldCreatedAt:
+		return m.CreatedAt()
+	case expense.FieldUpdatedAt:
+		return m.UpdatedAt()
+	case expense.FieldTitle:
+		return m.Title()
+	case expense.FieldTotalCents:
+		return m.TotalCents()
+	case expense.FieldSplitMode:
+		return m.SplitMode()
+	}
+	return nil, false
+}
+
+// OldField returns the old value of the field from the database. An error is
+// returned if the mutation operation is not UpdateOne, or the query to the
+// database failed.
+func (m *ExpenseMutation) OldField(ctx context.Context, name string) (ent.Value, error) {
+	switch name {
+	case expense.FieldCreatedAt:
+		return m.OldCreatedAt(ctx)
+	case expense.FieldUpdatedAt:
+		return m.OldUpdatedAt(ctx)
+	case expense.FieldTitle:
+		return m.OldTitle(ctx)
+	case expense.FieldTotalCents:
+		return m.OldTotalCents(ctx)
+	case expense.FieldSplitMode:
+		return m.OldSplitMode(ctx)
+	}
+	return nil, fmt.Errorf("unknown Expense field %s", name)
+}
+
+// SetField sets the value of a field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *ExpenseMutation) SetField(name string, value ent.Value) error {
+	switch name {
+	case expense.FieldCreatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCreatedAt(v)
+		return nil
+	case expense.FieldUpdatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetUpdatedAt(v)
+		return nil
+	case expense.FieldTitle:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetTitle(v)
+		return nil
+	case expense.FieldTotalCents:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetTotalCents(v)
+		return nil
+	case expense.FieldSplitMode:
+		v, ok := value.(expense.SplitMode)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetSplitMode(v)
+		return nil
+	}
+	return fmt.Errorf("unknown Expense field %s", name)
+}
+
+// AddedFields returns all numeric fields that were incremented/decremented during
+// this mutation.
+func (m *ExpenseMutation) AddedFields() []string {
+	var fields []string
+	if m.addtotal_cents != nil {
+		fields = append(fields, expense.FieldTotalCents)
+	}
+	return fields
+}
+
+// AddedField returns the numeric value that was incremented/decremented on a field
+// with the given name. The second boolean return value indicates that this field
+// was not set, or was not defined in the schema.
+func (m *ExpenseMutation) AddedField(name string) (ent.Value, bool) {
+	switch name {
+	case expense.FieldTotalCents:
+		return m.AddedTotalCents()
+	}
+	return nil, false
+}
+
+// AddField adds the value to the field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *ExpenseMutation) AddField(name string, value ent.Value) error {
+	switch name {
+	case expense.FieldTotalCents:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddTotalCents(v)
+		return nil
+	}
+	return fmt.Errorf("unknown Expense numeric field %s", name)
+}
+
+// ClearedFields returns all nullable fields that were cleared during this
+// mutation.
+func (m *ExpenseMutation) ClearedFields() []string {
+	return nil
+}
+
+// FieldCleared returns a boolean indicating if a field with the given name was
+// cleared in this mutation.
+func (m *ExpenseMutation) FieldCleared(name string) bool {
+	_, ok := m.clearedFields[name]
+	return ok
+}
+
+// ClearField clears the value of the field with the given name. It returns an
+// error if the field is not defined in the schema.
+func (m *ExpenseMutation) ClearField(name string) error {
+	return fmt.Errorf("unknown Expense nullable field %s", name)
+}
+
+// ResetField resets all changes in the mutation for the field with the given name.
+// It returns an error if the field is not defined in the schema.
+func (m *ExpenseMutation) ResetField(name string) error {
+	switch name {
+	case expense.FieldCreatedAt:
+		m.ResetCreatedAt()
+		return nil
+	case expense.FieldUpdatedAt:
+		m.ResetUpdatedAt()
+		return nil
+	case expense.FieldTitle:
+		m.ResetTitle()
+		return nil
+	case expense.FieldTotalCents:
+		m.ResetTotalCents()
+		return nil
+	case expense.FieldSplitMode:
+		m.ResetSplitMode()
+		return nil
+	}
+	return fmt.Errorf("unknown Expense field %s", name)
+}
+
+// AddedEdges returns all edge names that were set/added in this mutation.
+func (m *ExpenseMutation) AddedEdges() []string {
+	edges := make([]string, 0, 5)
+	if m.ledger != nil {
+		edges = append(edges, expense.EdgeLedger)
+	}
+	if m.payer != nil {
+		edges = append(edges, expense.EdgePayer)
+	}
+	if m.items != nil {
+		edges = append(edges, expense.EdgeItems)
+	}
+	if m.splits != nil {
+		edges = append(edges, expense.EdgeSplits)
+	}
+	if m.tags != nil {
+		edges = append(edges, expense.EdgeTags)
+	}
+	return edges
+}
+
+// AddedIDs returns all IDs (to other nodes) that were added for the given edge
+// name in this mutation.
+func (m *ExpenseMutation) AddedIDs(name string) []ent.Value {
+	switch name {
+	case expense.EdgeLedger:
+		if id := m.ledger; id != nil {
+			return []ent.Value{*id}
+		}
+	case expense.EdgePayer:
+		if id := m.payer; id != nil {
+			return []ent.Value{*id}
+		}
+	case expense.EdgeItems:
+		ids := make([]ent.Value, 0, len(m.items))
+		for id := range m.items {
+			ids = append(ids, id)
+		}
+		return ids
+	case expense.EdgeSplits:
+		ids := make([]ent.Value, 0, len(m.splits))
+		for id := range m.splits {
+			ids = append(ids, id)
+		}
+		return ids
+	case expense.EdgeTags:
+		ids := make([]ent.Value, 0, len(m.tags))
+		for id := range m.tags {
+			ids = append(ids, id)
+		}
+		return ids
+	}
+	return nil
+}
+
+// RemovedEdges returns all edge names that were removed in this mutation.
+func (m *ExpenseMutation) RemovedEdges() []string {
+	edges := make([]string, 0, 5)
+	if m.removeditems != nil {
+		edges = append(edges, expense.EdgeItems)
+	}
+	if m.removedsplits != nil {
+		edges = append(edges, expense.EdgeSplits)
+	}
+	if m.removedtags != nil {
+		edges = append(edges, expense.EdgeTags)
+	}
+	return edges
+}
+
+// RemovedIDs returns all IDs (to other nodes) that were removed for the edge with
+// the given name in this mutation.
+func (m *ExpenseMutation) RemovedIDs(name string) []ent.Value {
+	switch name {
+	case expense.EdgeItems:
+		ids := make([]ent.Value, 0, len(m.removeditems))
+		for id := range m.removeditems {
+			ids = append(ids, id)
+		}
+		return ids
+	case expense.EdgeSplits:
+		ids := make([]ent.Value, 0, len(m.removedsplits))
+		for id := range m.removedsplits {
+			ids = append(ids, id)
+		}
+		return ids
+	case expense.EdgeTags:
+		ids := make([]ent.Value, 0, len(m.removedtags))
+		for id := range m.removedtags {
+			ids = append(ids, id)
+		}
+		return ids
+	}
+	return nil
+}
+
+// ClearedEdges returns all edge names that were cleared in this mutation.
+func (m *ExpenseMutation) ClearedEdges() []string {
+	edges := make([]string, 0, 5)
+	if m.clearedledger {
+		edges = append(edges, expense.EdgeLedger)
+	}
+	if m.clearedpayer {
+		edges = append(edges, expense.EdgePayer)
+	}
+	if m.cleareditems {
+		edges = append(edges, expense.EdgeItems)
+	}
+	if m.clearedsplits {
+		edges = append(edges, expense.EdgeSplits)
+	}
+	if m.clearedtags {
+		edges = append(edges, expense.EdgeTags)
+	}
+	return edges
+}
+
+// EdgeCleared returns a boolean which indicates if the edge with the given name
+// was cleared in this mutation.
+func (m *ExpenseMutation) EdgeCleared(name string) bool {
+	switch name {
+	case expense.EdgeLedger:
+		return m.clearedledger
+	case expense.EdgePayer:
+		return m.clearedpayer
+	case expense.EdgeItems:
+		return m.cleareditems
+	case expense.EdgeSplits:
+		return m.clearedsplits
+	case expense.EdgeTags:
+		return m.clearedtags
+	}
+	return false
+}
+
+// ClearEdge clears the value of the edge with the given name. It returns an error
+// if that edge is not defined in the schema.
+func (m *ExpenseMutation) ClearEdge(name string) error {
+	switch name {
+	case expense.EdgeLedger:
+		m.ClearLedger()
+		return nil
+	case expense.EdgePayer:
+		m.ClearPayer()
+		return nil
+	}
+	return fmt.Errorf("unknown Expense unique edge %s", name)
+}
+
+// ResetEdge resets all changes to the edge with the given name in this mutation.
+// It returns an error if the edge is not defined in the schema.
+func (m *ExpenseMutation) ResetEdge(name string) error {
+	switch name {
+	case expense.EdgeLedger:
+		m.ResetLedger()
+		return nil
+	case expense.EdgePayer:
+		m.ResetPayer()
+		return nil
+	case expense.EdgeItems:
+		m.ResetItems()
+		return nil
+	case expense.EdgeSplits:
+		m.ResetSplits()
+		return nil
+	case expense.EdgeTags:
+		m.ResetTags()
+		return nil
+	}
+	return fmt.Errorf("unknown Expense edge %s", name)
+}
+
+// ExpenseItemMutation represents an operation that mutates the ExpenseItem nodes in the graph.
+type ExpenseItemMutation struct {
+	config
+	op              Op
+	typ             string
+	id              *int
+	created_at      *time.Time
+	updated_at      *time.Time
+	name            *string
+	amount_cents    *int64
+	addamount_cents *int64
+	clearedFields   map[string]struct{}
+	expense         *int
+	clearedexpense  bool
+	splits          map[int]struct{}
+	removedsplits   map[int]struct{}
+	clearedsplits   bool
+	done            bool
+	oldValue        func(context.Context) (*ExpenseItem, error)
+	predicates      []predicate.ExpenseItem
+}
+
+var _ ent.Mutation = (*ExpenseItemMutation)(nil)
+
+// expenseitemOption allows management of the mutation configuration using functional options.
+type expenseitemOption func(*ExpenseItemMutation)
+
+// newExpenseItemMutation creates new mutation for the ExpenseItem entity.
+func newExpenseItemMutation(c config, op Op, opts ...expenseitemOption) *ExpenseItemMutation {
+	m := &ExpenseItemMutation{
+		config:        c,
+		op:            op,
+		typ:           TypeExpenseItem,
+		clearedFields: make(map[string]struct{}),
+	}
+	for _, opt := range opts {
+		opt(m)
+	}
+	return m
+}
+
+// withExpenseItemID sets the ID field of the mutation.
+func withExpenseItemID(id int) expenseitemOption {
+	return func(m *ExpenseItemMutation) {
+		var (
+			err   error
+			once  sync.Once
+			value *ExpenseItem
+		)
+		m.oldValue = func(ctx context.Context) (*ExpenseItem, error) {
+			once.Do(func() {
+				if m.done {
+					err = errors.New("querying old values post mutation is not allowed")
+				} else {
+					value, err = m.Client().ExpenseItem.Get(ctx, id)
+				}
+			})
+			return value, err
+		}
+		m.id = &id
+	}
+}
+
+// withExpenseItem sets the old ExpenseItem of the mutation.
+func withExpenseItem(node *ExpenseItem) expenseitemOption {
+	return func(m *ExpenseItemMutation) {
+		m.oldValue = func(context.Context) (*ExpenseItem, error) {
+			return node, nil
+		}
+		m.id = &node.ID
+	}
+}
+
+// Client returns a new `ent.Client` from the mutation. If the mutation was
+// executed in a transaction (ent.Tx), a transactional client is returned.
+func (m ExpenseItemMutation) Client() *Client {
+	client := &Client{config: m.config}
+	client.init()
+	return client
+}
+
+// Tx returns an `ent.Tx` for mutations that were executed in transactions;
+// it returns an error otherwise.
+func (m ExpenseItemMutation) Tx() (*Tx, error) {
+	if _, ok := m.driver.(*txDriver); !ok {
+		return nil, errors.New("ent: mutation is not running in a transaction")
+	}
+	tx := &Tx{config: m.config}
+	tx.init()
+	return tx, nil
+}
+
+// ID returns the ID value in the mutation. Note that the ID is only available
+// if it was provided to the builder or after it was returned from the database.
+func (m *ExpenseItemMutation) ID() (id int, exists bool) {
+	if m.id == nil {
+		return
+	}
+	return *m.id, true
+}
+
+// IDs queries the database and returns the entity ids that match the mutation's predicate.
+// That means, if the mutation is applied within a transaction with an isolation level such
+// as sql.LevelSerializable, the returned ids match the ids of the rows that will be updated
+// or updated by the mutation.
+func (m *ExpenseItemMutation) IDs(ctx context.Context) ([]int, error) {
+	switch {
+	case m.op.Is(OpUpdateOne | OpDeleteOne):
+		id, exists := m.ID()
+		if exists {
+			return []int{id}, nil
+		}
+		fallthrough
+	case m.op.Is(OpUpdate | OpDelete):
+		return m.Client().ExpenseItem.Query().Where(m.predicates...).IDs(ctx)
+	default:
+		return nil, fmt.Errorf("IDs is not allowed on %s operations", m.op)
+	}
+}
+
+// SetCreatedAt sets the "created_at" field.
+func (m *ExpenseItemMutation) SetCreatedAt(t time.Time) {
+	m.created_at = &t
+}
+
+// CreatedAt returns the value of the "created_at" field in the mutation.
+func (m *ExpenseItemMutation) CreatedAt() (r time.Time, exists bool) {
+	v := m.created_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCreatedAt returns the old "created_at" field's value of the ExpenseItem entity.
+// If the ExpenseItem object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ExpenseItemMutation) OldCreatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCreatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCreatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCreatedAt: %w", err)
+	}
+	return oldValue.CreatedAt, nil
+}
+
+// ResetCreatedAt resets all changes to the "created_at" field.
+func (m *ExpenseItemMutation) ResetCreatedAt() {
+	m.created_at = nil
+}
+
+// SetUpdatedAt sets the "updated_at" field.
+func (m *ExpenseItemMutation) SetUpdatedAt(t time.Time) {
+	m.updated_at = &t
+}
+
+// UpdatedAt returns the value of the "updated_at" field in the mutation.
+func (m *ExpenseItemMutation) UpdatedAt() (r time.Time, exists bool) {
+	v := m.updated_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldUpdatedAt returns the old "updated_at" field's value of the ExpenseItem entity.
+// If the ExpenseItem object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ExpenseItemMutation) OldUpdatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldUpdatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldUpdatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldUpdatedAt: %w", err)
+	}
+	return oldValue.UpdatedAt, nil
+}
+
+// ResetUpdatedAt resets all changes to the "updated_at" field.
+func (m *ExpenseItemMutation) ResetUpdatedAt() {
+	m.updated_at = nil
+}
+
+// SetName sets the "name" field.
+func (m *ExpenseItemMutation) SetName(s string) {
+	m.name = &s
+}
+
+// Name returns the value of the "name" field in the mutation.
+func (m *ExpenseItemMutation) Name() (r string, exists bool) {
+	v := m.name
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldName returns the old "name" field's value of the ExpenseItem entity.
+// If the ExpenseItem object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ExpenseItemMutation) OldName(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldName is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldName requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldName: %w", err)
+	}
+	return oldValue.Name, nil
+}
+
+// ResetName resets all changes to the "name" field.
+func (m *ExpenseItemMutation) ResetName() {
+	m.name = nil
+}
+
+// SetAmountCents sets the "amount_cents" field.
+func (m *ExpenseItemMutation) SetAmountCents(i int64) {
+	m.amount_cents = &i
+	m.addamount_cents = nil
+}
+
+// AmountCents returns the value of the "amount_cents" field in the mutation.
+func (m *ExpenseItemMutation) AmountCents() (r int64, exists bool) {
+	v := m.amount_cents
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldAmountCents returns the old "amount_cents" field's value of the ExpenseItem entity.
+// If the ExpenseItem object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ExpenseItemMutation) OldAmountCents(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldAmountCents is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldAmountCents requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldAmountCents: %w", err)
+	}
+	return oldValue.AmountCents, nil
+}
+
+// AddAmountCents adds i to the "amount_cents" field.
+func (m *ExpenseItemMutation) AddAmountCents(i int64) {
+	if m.addamount_cents != nil {
+		*m.addamount_cents += i
+	} else {
+		m.addamount_cents = &i
+	}
+}
+
+// AddedAmountCents returns the value that was added to the "amount_cents" field in this mutation.
+func (m *ExpenseItemMutation) AddedAmountCents() (r int64, exists bool) {
+	v := m.addamount_cents
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetAmountCents resets all changes to the "amount_cents" field.
+func (m *ExpenseItemMutation) ResetAmountCents() {
+	m.amount_cents = nil
+	m.addamount_cents = nil
+}
+
+// SetExpenseID sets the "expense" edge to the Expense entity by id.
+func (m *ExpenseItemMutation) SetExpenseID(id int) {
+	m.expense = &id
+}
+
+// ClearExpense clears the "expense" edge to the Expense entity.
+func (m *ExpenseItemMutation) ClearExpense() {
+	m.clearedexpense = true
+}
+
+// ExpenseCleared reports if the "expense" edge to the Expense entity was cleared.
+func (m *ExpenseItemMutation) ExpenseCleared() bool {
+	return m.clearedexpense
+}
+
+// ExpenseID returns the "expense" edge ID in the mutation.
+func (m *ExpenseItemMutation) ExpenseID() (id int, exists bool) {
+	if m.expense != nil {
+		return *m.expense, true
+	}
+	return
+}
+
+// ExpenseIDs returns the "expense" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// ExpenseID instead. It exists only for internal usage by the builders.
+func (m *ExpenseItemMutation) ExpenseIDs() (ids []int) {
+	if id := m.expense; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetExpense resets all changes to the "expense" edge.
+func (m *ExpenseItemMutation) ResetExpense() {
+	m.expense = nil
+	m.clearedexpense = false
+}
+
+// AddSplitIDs adds the "splits" edge to the ExpenseSplit entity by ids.
+func (m *ExpenseItemMutation) AddSplitIDs(ids ...int) {
+	if m.splits == nil {
+		m.splits = make(map[int]struct{})
+	}
+	for i := range ids {
+		m.splits[ids[i]] = struct{}{}
+	}
+}
+
+// ClearSplits clears the "splits" edge to the ExpenseSplit entity.
+func (m *ExpenseItemMutation) ClearSplits() {
+	m.clearedsplits = true
+}
+
+// SplitsCleared reports if the "splits" edge to the ExpenseSplit entity was cleared.
+func (m *ExpenseItemMutation) SplitsCleared() bool {
+	return m.clearedsplits
+}
+
+// RemoveSplitIDs removes the "splits" edge to the ExpenseSplit entity by IDs.
+func (m *ExpenseItemMutation) RemoveSplitIDs(ids ...int) {
+	if m.removedsplits == nil {
+		m.removedsplits = make(map[int]struct{})
+	}
+	for i := range ids {
+		delete(m.splits, ids[i])
+		m.removedsplits[ids[i]] = struct{}{}
+	}
+}
+
+// RemovedSplits returns the removed IDs of the "splits" edge to the ExpenseSplit entity.
+func (m *ExpenseItemMutation) RemovedSplitsIDs() (ids []int) {
+	for id := range m.removedsplits {
+		ids = append(ids, id)
+	}
+	return
+}
+
+// SplitsIDs returns the "splits" edge IDs in the mutation.
+func (m *ExpenseItemMutation) SplitsIDs() (ids []int) {
+	for id := range m.splits {
+		ids = append(ids, id)
+	}
+	return
+}
+
+// ResetSplits resets all changes to the "splits" edge.
+func (m *ExpenseItemMutation) ResetSplits() {
+	m.splits = nil
+	m.clearedsplits = false
+	m.removedsplits = nil
+}
+
+// Where appends a list predicates to the ExpenseItemMutation builder.
+func (m *ExpenseItemMutation) Where(ps ...predicate.ExpenseItem) {
+	m.predicates = append(m.predicates, ps...)
+}
+
+// WhereP appends storage-level predicates to the ExpenseItemMutation builder. Using this method,
+// users can use type-assertion to append predicates that do not depend on any generated package.
+func (m *ExpenseItemMutation) WhereP(ps ...func(*sql.Selector)) {
+	p := make([]predicate.ExpenseItem, len(ps))
+	for i := range ps {
+		p[i] = ps[i]
+	}
+	m.Where(p...)
+}
+
+// Op returns the operation name.
+func (m *ExpenseItemMutation) Op() Op {
+	return m.op
+}
+
+// SetOp allows setting the mutation operation.
+func (m *ExpenseItemMutation) SetOp(op Op) {
+	m.op = op
+}
+
+// Type returns the node type of this mutation (ExpenseItem).
+func (m *ExpenseItemMutation) Type() string {
+	return m.typ
+}
+
+// Fields returns all fields that were changed during this mutation. Note that in
+// order to get all numeric fields that were incremented/decremented, call
+// AddedFields().
+func (m *ExpenseItemMutation) Fields() []string {
+	fields := make([]string, 0, 4)
+	if m.created_at != nil {
+		fields = append(fields, expenseitem.FieldCreatedAt)
+	}
+	if m.updated_at != nil {
+		fields = append(fields, expenseitem.FieldUpdatedAt)
+	}
+	if m.name != nil {
+		fields = append(fields, expenseitem.FieldName)
+	}
+	if m.amount_cents != nil {
+		fields = append(fields, expenseitem.FieldAmountCents)
+	}
+	return fields
+}
+
+// Field returns the value of a field with the given name. The second boolean
+// return value indicates that this field was not set, or was not defined in the
+// schema.
+func (m *ExpenseItemMutation) Field(name string) (ent.Value, bool) {
+	switch name {
+	case expenseitem.FieldCreatedAt:
+		return m.CreatedAt()
+	case expenseitem.FieldUpdatedAt:
+		return m.UpdatedAt()
+	case expenseitem.FieldName:
+		return m.Name()
+	case expenseitem.FieldAmountCents:
+		return m.AmountCents()
+	}
+	return nil, false
+}
+
+// OldField returns the old value of the field from the database. An error is
+// returned if the mutation operation is not UpdateOne, or the query to the
+// database failed.
+func (m *ExpenseItemMutation) OldField(ctx context.Context, name string) (ent.Value, error) {
+	switch name {
+	case expenseitem.FieldCreatedAt:
+		return m.OldCreatedAt(ctx)
+	case expenseitem.FieldUpdatedAt:
+		return m.OldUpdatedAt(ctx)
+	case expenseitem.FieldName:
+		return m.OldName(ctx)
+	case expenseitem.FieldAmountCents:
+		return m.OldAmountCents(ctx)
+	}
+	return nil, fmt.Errorf("unknown ExpenseItem field %s", name)
+}
+
+// SetField sets the value of a field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *ExpenseItemMutation) SetField(name string, value ent.Value) error {
+	switch name {
+	case expenseitem.FieldCreatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCreatedAt(v)
+		return nil
+	case expenseitem.FieldUpdatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetUpdatedAt(v)
+		return nil
+	case expenseitem.FieldName:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetName(v)
+		return nil
+	case expenseitem.FieldAmountCents:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetAmountCents(v)
+		return nil
+	}
+	return fmt.Errorf("unknown ExpenseItem field %s", name)
+}
+
+// AddedFields returns all numeric fields that were incremented/decremented during
+// this mutation.
+func (m *ExpenseItemMutation) AddedFields() []string {
+	var fields []string
+	if m.addamount_cents != nil {
+		fields = append(fields, expenseitem.FieldAmountCents)
+	}
+	return fields
+}
+
+// AddedField returns the numeric value that was incremented/decremented on a field
+// with the given name. The second boolean return value indicates that this field
+// was not set, or was not defined in the schema.
+func (m *ExpenseItemMutation) AddedField(name string) (ent.Value, bool) {
+	switch name {
+	case expenseitem.FieldAmountCents:
+		return m.AddedAmountCents()
+	}
+	return nil, false
+}
+
+// AddField adds the value to the field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *ExpenseItemMutation) AddField(name string, value ent.Value) error {
+	switch name {
+	case expenseitem.FieldAmountCents:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddAmountCents(v)
+		return nil
+	}
+	return fmt.Errorf("unknown ExpenseItem numeric field %s", name)
+}
+
+// ClearedFields returns all nullable fields that were cleared during this
+// mutation.
+func (m *ExpenseItemMutation) ClearedFields() []string {
+	return nil
+}
+
+// FieldCleared returns a boolean indicating if a field with the given name was
+// cleared in this mutation.
+func (m *ExpenseItemMutation) FieldCleared(name string) bool {
+	_, ok := m.clearedFields[name]
+	return ok
+}
+
+// ClearField clears the value of the field with the given name. It returns an
+// error if the field is not defined in the schema.
+func (m *ExpenseItemMutation) ClearField(name string) error {
+	return fmt.Errorf("unknown ExpenseItem nullable field %s", name)
+}
+
+// ResetField resets all changes in the mutation for the field with the given name.
+// It returns an error if the field is not defined in the schema.
+func (m *ExpenseItemMutation) ResetField(name string) error {
+	switch name {
+	case expenseitem.FieldCreatedAt:
+		m.ResetCreatedAt()
+		return nil
+	case expenseitem.FieldUpdatedAt:
+		m.ResetUpdatedAt()
+		return nil
+	case expenseitem.FieldName:
+		m.ResetName()
+		return nil
+	case expenseitem.FieldAmountCents:
+		m.ResetAmountCents()
+		return nil
+	}
+	return fmt.Errorf("unknown ExpenseItem field %s", name)
+}
+
+// AddedEdges returns all edge names that were set/added in this mutation.
+func (m *ExpenseItemMutation) AddedEdges() []string {
+	edges := make([]string, 0, 2)
+	if m.expense != nil {
+		edges = append(edges, expenseitem.EdgeExpense)
+	}
+	if m.splits != nil {
+		edges = append(edges, expenseitem.EdgeSplits)
+	}
+	return edges
+}
+
+// AddedIDs returns all IDs (to other nodes) that were added for the given edge
+// name in this mutation.
+func (m *ExpenseItemMutation) AddedIDs(name string) []ent.Value {
+	switch name {
+	case expenseitem.EdgeExpense:
+		if id := m.expense; id != nil {
+			return []ent.Value{*id}
+		}
+	case expenseitem.EdgeSplits:
+		ids := make([]ent.Value, 0, len(m.splits))
+		for id := range m.splits {
+			ids = append(ids, id)
+		}
+		return ids
+	}
+	return nil
+}
+
+// RemovedEdges returns all edge names that were removed in this mutation.
+func (m *ExpenseItemMutation) RemovedEdges() []string {
+	edges := make([]string, 0, 2)
+	if m.removedsplits != nil {
+		edges = append(edges, expenseitem.EdgeSplits)
+	}
+	return edges
+}
+
+// RemovedIDs returns all IDs (to other nodes) that were removed for the edge with
+// the given name in this mutation.
+func (m *ExpenseItemMutation) RemovedIDs(name string) []ent.Value {
+	switch name {
+	case expenseitem.EdgeSplits:
+		ids := make([]ent.Value, 0, len(m.removedsplits))
+		for id := range m.removedsplits {
+			ids = append(ids, id)
+		}
+		return ids
+	}
+	return nil
+}
+
+// ClearedEdges returns all edge names that were cleared in this mutation.
+func (m *ExpenseItemMutation) ClearedEdges() []string {
+	edges := make([]string, 0, 2)
+	if m.clearedexpense {
+		edges = append(edges, expenseitem.EdgeExpense)
+	}
+	if m.clearedsplits {
+		edges = append(edges, expenseitem.EdgeSplits)
+	}
+	return edges
+}
+
+// EdgeCleared returns a boolean which indicates if the edge with the given name
+// was cleared in this mutation.
+func (m *ExpenseItemMutation) EdgeCleared(name string) bool {
+	switch name {
+	case expenseitem.EdgeExpense:
+		return m.clearedexpense
+	case expenseitem.EdgeSplits:
+		return m.clearedsplits
+	}
+	return false
+}
+
+// ClearEdge clears the value of the edge with the given name. It returns an error
+// if that edge is not defined in the schema.
+func (m *ExpenseItemMutation) ClearEdge(name string) error {
+	switch name {
+	case expenseitem.EdgeExpense:
+		m.ClearExpense()
+		return nil
+	}
+	return fmt.Errorf("unknown ExpenseItem unique edge %s", name)
+}
+
+// ResetEdge resets all changes to the edge with the given name in this mutation.
+// It returns an error if the edge is not defined in the schema.
+func (m *ExpenseItemMutation) ResetEdge(name string) error {
+	switch name {
+	case expenseitem.EdgeExpense:
+		m.ResetExpense()
+		return nil
+	case expenseitem.EdgeSplits:
+		m.ResetSplits()
+		return nil
+	}
+	return fmt.Errorf("unknown ExpenseItem edge %s", name)
+}
+
+// ExpenseSplitMutation represents an operation that mutates the ExpenseSplit nodes in the graph.
+type ExpenseSplitMutation struct {
+	config
+	op             Op
+	typ            string
+	id             *int
+	created_at     *time.Time
+	updated_at     *time.Time
+	share_cents    *int64
+	addshare_cents *int64
+	clearedFields  map[string]struct{}
+	expense        *int
+	clearedexpense bool
+	item           *int
+	cleareditem    bool
+	debtor         *int
+	cleareddebtor  bool
+	done           bool
+	oldValue       func(context.Context) (*ExpenseSplit, error)
+	predicates     []predicate.ExpenseSplit
+}
+
+var _ ent.Mutation = (*ExpenseSplitMutation)(nil)
+
+// expensesplitOption allows management of the mutation configuration using functional options.
+type expensesplitOption func(*ExpenseSplitMutation)
+
+// newExpenseSplitMutation creates new mutation for the ExpenseSplit entity.
+func newExpenseSplitMutation(c config, op Op, opts ...expensesplitOption) *ExpenseSplitMutation {
+	m := &ExpenseSplitMutation{
+		config:        c,
+		op:            op,
+		typ:           TypeExpenseSplit,
+		clearedFields: make(map[string]struct{}),
+	}
+	for _, opt := range opts {
+		opt(m)
+	}
+	return m
+}
+
+// withExpenseSplitID sets the ID field of the mutation.
+func withExpenseSplitID(id int) expensesplitOption {
+	return func(m *ExpenseSplitMutation) {
+		var (
+			err   error
+			once  sync.Once
+			value *ExpenseSplit
+		)
+		m.oldValue = func(ctx context.Context) (*ExpenseSplit, error) {
+			once.Do(func() {
+				if m.done {
+					err = errors.New("querying old values post mutation is not allowed")
+				} else {
+					value, err = m.Client().ExpenseSplit.Get(ctx, id)
+				}
+			})
+			return value, err
+		}
+		m.id = &id
+	}
+}
+
+// withExpenseSplit sets the old ExpenseSplit of the mutation.
+func withExpenseSplit(node *ExpenseSplit) expensesplitOption {
+	return func(m *ExpenseSplitMutation) {
+		m.oldValue = func(context.Context) (*ExpenseSplit, error) {
+			return node, nil
+		}
+		m.id = &node.ID
+	}
+}
+
+// Client returns a new `ent.Client` from the mutation. If the mutation was
+// executed in a transaction (ent.Tx), a transactional client is returned.
+func (m ExpenseSplitMutation) Client() *Client {
+	client := &Client{config: m.config}
+	client.init()
+	return client
+}
+
+// Tx returns an `ent.Tx` for mutations that were executed in transactions;
+// it returns an error otherwise.
+func (m ExpenseSplitMutation) Tx() (*Tx, error) {
+	if _, ok := m.driver.(*txDriver); !ok {
+		return nil, errors.New("ent: mutation is not running in a transaction")
+	}
+	tx := &Tx{config: m.config}
+	tx.init()
+	return tx, nil
+}
+
+// ID returns the ID value in the mutation. Note that the ID is only available
+// if it was provided to the builder or after it was returned from the database.
+func (m *ExpenseSplitMutation) ID() (id int, exists bool) {
+	if m.id == nil {
+		return
+	}
+	return *m.id, true
+}
+
+// IDs queries the database and returns the entity ids that match the mutation's predicate.
+// That means, if the mutation is applied within a transaction with an isolation level such
+// as sql.LevelSerializable, the returned ids match the ids of the rows that will be updated
+// or updated by the mutation.
+func (m *ExpenseSplitMutation) IDs(ctx context.Context) ([]int, error) {
+	switch {
+	case m.op.Is(OpUpdateOne | OpDeleteOne):
+		id, exists := m.ID()
+		if exists {
+			return []int{id}, nil
+		}
+		fallthrough
+	case m.op.Is(OpUpdate | OpDelete):
+		return m.Client().ExpenseSplit.Query().Where(m.predicates...).IDs(ctx)
+	default:
+		return nil, fmt.Errorf("IDs is not allowed on %s operations", m.op)
+	}
+}
+
+// SetCreatedAt sets the "created_at" field.
+func (m *ExpenseSplitMutation) SetCreatedAt(t time.Time) {
+	m.created_at = &t
+}
+
+// CreatedAt returns the value of the "created_at" field in the mutation.
+func (m *ExpenseSplitMutation) CreatedAt() (r time.Time, exists bool) {
+	v := m.created_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCreatedAt returns the old "created_at" field's value of the ExpenseSplit entity.
+// If the ExpenseSplit object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ExpenseSplitMutation) OldCreatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCreatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCreatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCreatedAt: %w", err)
+	}
+	return oldValue.CreatedAt, nil
+}
+
+// ResetCreatedAt resets all changes to the "created_at" field.
+func (m *ExpenseSplitMutation) ResetCreatedAt() {
+	m.created_at = nil
+}
+
+// SetUpdatedAt sets the "updated_at" field.
+func (m *ExpenseSplitMutation) SetUpdatedAt(t time.Time) {
+	m.updated_at = &t
+}
+
+// UpdatedAt returns the value of the "updated_at" field in the mutation.
+func (m *ExpenseSplitMutation) UpdatedAt() (r time.Time, exists bool) {
+	v := m.updated_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldUpdatedAt returns the old "updated_at" field's value of the ExpenseSplit entity.
+// If the ExpenseSplit object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ExpenseSplitMutation) OldUpdatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldUpdatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldUpdatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldUpdatedAt: %w", err)
+	}
+	return oldValue.UpdatedAt, nil
+}
+
+// ResetUpdatedAt resets all changes to the "updated_at" field.
+func (m *ExpenseSplitMutation) ResetUpdatedAt() {
+	m.updated_at = nil
+}
+
+// SetShareCents sets the "share_cents" field.
+func (m *ExpenseSplitMutation) SetShareCents(i int64) {
+	m.share_cents = &i
+	m.addshare_cents = nil
+}
+
+// ShareCents returns the value of the "share_cents" field in the mutation.
+func (m *ExpenseSplitMutation) ShareCents() (r int64, exists bool) {
+	v := m.share_cents
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldShareCents returns the old "share_cents" field's value of the ExpenseSplit entity.
+// If the ExpenseSplit object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ExpenseSplitMutation) OldShareCents(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldShareCents is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldShareCents requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldShareCents: %w", err)
+	}
+	return oldValue.ShareCents, nil
+}
+
+// AddShareCents adds i to the "share_cents" field.
+func (m *ExpenseSplitMutation) AddShareCents(i int64) {
+	if m.addshare_cents != nil {
+		*m.addshare_cents += i
+	} else {
+		m.addshare_cents = &i
+	}
+}
+
+// AddedShareCents returns the value that was added to the "share_cents" field in this mutation.
+func (m *ExpenseSplitMutation) AddedShareCents() (r int64, exists bool) {
+	v := m.addshare_cents
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetShareCents resets all changes to the "share_cents" field.
+func (m *ExpenseSplitMutation) ResetShareCents() {
+	m.share_cents = nil
+	m.addshare_cents = nil
+}
+
+// SetExpenseID sets the "expense" edge to the Expense entity by id.
+func (m *ExpenseSplitMutation) SetExpenseID(id int) {
+	m.expense = &id
+}
+
+// ClearExpense clears the "expense" edge to the Expense entity.
+func (m *ExpenseSplitMutation) ClearExpense() {
+	m.clearedexpense = true
+}
+
+// ExpenseCleared reports if the "expense" edge to the Expense entity was cleared.
+func (m *ExpenseSplitMutation) ExpenseCleared() bool {
+	return m.clearedexpense
+}
+
+// ExpenseID returns the "expense" edge ID in the mutation.
+func (m *ExpenseSplitMutation) ExpenseID() (id int, exists bool) {
+	if m.expense != nil {
+		return *m.expense, true
+	}
+	return
+}
+
+// ExpenseIDs returns the "expense" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// ExpenseID instead. It exists only for internal usage by the builders.
+func (m *ExpenseSplitMutation) ExpenseIDs() (ids []int) {
+	if id := m.expense; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetExpense resets all changes to the "expense" edge.
+func (m *ExpenseSplitMutation) ResetExpense() {
+	m.expense = nil
+	m.clearedexpense = false
+}
+
+// SetItemID sets the "item" edge to the ExpenseItem entity by id.
+func (m *ExpenseSplitMutation) SetItemID(id int) {
+	m.item = &id
+}
+
+// ClearItem clears the "item" edge to the ExpenseItem entity.
+func (m *ExpenseSplitMutation) ClearItem() {
+	m.cleareditem = true
+}
+
+// ItemCleared reports if the "item" edge to the ExpenseItem entity was cleared.
+func (m *ExpenseSplitMutation) ItemCleared() bool {
+	return m.cleareditem
+}
+
+// ItemID returns the "item" edge ID in the mutation.
+func (m *ExpenseSplitMutation) ItemID() (id int, exists bool) {
+	if m.item != nil {
+		return *m.item, true
+	}
+	return
+}
+
+// ItemIDs returns the "item" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// ItemID instead. It exists only for internal usage by the builders.
+func (m *ExpenseSplitMutation) ItemIDs() (ids []int) {
+	if id := m.item; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetItem resets all changes to the "item" edge.
+func (m *ExpenseSplitMutation) ResetItem() {
+	m.item = nil
+	m.cleareditem = false
+}
+
+// SetDebtorID sets the "debtor" edge to the User entity by id.
+func (m *ExpenseSplitMutation) SetDebtorID(id int) {
+	m.debtor = &id
+}
+
+// ClearDebtor clears the "debtor" edge to the User entity.
+func (m *ExpenseSplitMutation) ClearDebtor() {
+	m.cleareddebtor = true
+}
+
+// DebtorCleared reports if the "debtor" edge to the User entity was cleared.
+func (m *ExpenseSplitMutation) DebtorCleared() bool {
+	return m.cleareddebtor
+}
+
+// DebtorID returns the "debtor" edge ID in the mutation.
+func (m *ExpenseSplitMutation) DebtorID() (id int, exists bool) {
+	if m.debtor != nil {
+		return *m.debtor, true
+	}
+	return
+}
+
+// DebtorIDs returns the "debtor" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// DebtorID instead. It exists only for internal usage by the builders.
+func (m *ExpenseSplitMutation) DebtorIDs() (ids []int) {
+	if id := m.debtor; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetDebtor resets all changes to the "debtor" edge.
+func (m *ExpenseSplitMutation) ResetDebtor() {
+	m.debtor = nil
+	m.cleareddebtor = false
+}
+
+// Where appends a list predicates to the ExpenseSplitMutation builder.
+func (m *ExpenseSplitMutation) Where(ps ...predicate.ExpenseSplit) {
+	m.predicates = append(m.predicates, ps...)
+}
+
+// WhereP appends storage-level predicates to the ExpenseSplitMutation builder. Using this method,
+// users can use type-assertion to append predicates that do not depend on any generated package.
+func (m *ExpenseSplitMutation) WhereP(ps ...func(*sql.Selector)) {
+	p := make([]predicate.ExpenseSplit, len(ps))
+	for i := range ps {
+		p[i] = ps[i]
+	}
+	m.Where(p...)
+}
+
+// Op returns the operation name.
+func (m *ExpenseSplitMutation) Op() Op {
+	return m.op
+}
+
+// SetOp allows setting the mutation operation.
+func (m *ExpenseSplitMutation) SetOp(op Op) {
+	m.op = op
+}
+
+// Type returns the node type of this mutation (ExpenseSplit).
+func (m *ExpenseSplitMutation) Type() string {
+	return m.typ
+}
+
+// Fields returns all fields that were changed during this mutation. Note that in
+// order to get all numeric fields that were incremented/decremented, call
+// AddedFields().
+func (m *ExpenseSplitMutation) Fields() []string {
+	fields := make([]string, 0, 3)
+	if m.created_at != nil {
+		fields = append(fields, expensesplit.FieldCreatedAt)
+	}
+	if m.updated_at != nil {
+		fields = append(fields, expensesplit.FieldUpdatedAt)
+	}
+	if m.share_cents != nil {
+		fields = append(fields, expensesplit.FieldShareCents)
+	}
+	return fields
+}
+
+// Field returns the value of a field with the given name. The second boolean
+// return value indicates that this field was not set, or was not defined in the
+// schema.
+func (m *ExpenseSplitMutation) Field(name string) (ent.Value, bool) {
+	switch name {
+	case expensesplit.FieldCreatedAt:
+		return m.CreatedAt()
+	case expensesplit.FieldUpdatedAt:
+		return m.UpdatedAt()
+	case expensesplit.FieldShareCents:
+		return m.ShareCents()
+	}
+	return nil, false
+}
+
+// OldField returns the old value of the field from the database. An error is
+// returned if the mutation operation is not UpdateOne, or the query to the
+// database failed.
+func (m *ExpenseSplitMutation) OldField(ctx context.Context, name string) (ent.Value, error) {
+	switch name {
+	case expensesplit.FieldCreatedAt:
+		return m.OldCreatedAt(ctx)
+	case expensesplit.FieldUpdatedAt:
+		return m.OldUpdatedAt(ctx)
+	case expensesplit.FieldShareCents:
+		return m.OldShareCents(ctx)
+	}
+	return nil, fmt.Errorf("unknown ExpenseSplit field %s", name)
+}
+
+// SetField sets the value of a field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *ExpenseSplitMutation) SetField(name string, value ent.Value) error {
+	switch name {
+	case expensesplit.FieldCreatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCreatedAt(v)
+		return nil
+	case expensesplit.FieldUpdatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetUpdatedAt(v)
+		return nil
+	case expensesplit.FieldShareCents:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetShareCents(v)
+		return nil
+	}
+	return fmt.Errorf("unknown ExpenseSplit field %s", name)
+}
+
+// AddedFields returns all numeric fields that were incremented/decremented during
+// this mutation.
+func (m *ExpenseSplitMutation) AddedFields() []string {
+	var fields []string
+	if m.addshare_cents != nil {
+		fields = append(fields, expensesplit.FieldShareCents)
+	}
+	return fields
+}
+
+// AddedField returns the numeric value that was incremented/decremented on a field
+// with the given name. The second boolean return value indicates that this field
+// was not set, or was not defined in the schema.
+func (m *ExpenseSplitMutation) AddedField(name string) (ent.Value, bool) {
+	switch name {
+	case expensesplit.FieldShareCents:
+		return m.AddedShareCents()
+	}
+	return nil, false
+}
+
+// AddField adds the value to the field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *ExpenseSplitMutation) AddField(name string, value ent.Value) error {
+	switch name {
+	case expensesplit.FieldShareCents:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddShareCents(v)
+		return nil
+	}
+	return fmt.Errorf("unknown ExpenseSplit numeric field %s", name)
+}
+
+// ClearedFields returns all nullable fields that were cleared during this
+// mutation.
+func (m *ExpenseSplitMutation) ClearedFields() []string {
+	return nil
+}
+
+// FieldCleared returns a boolean indicating if a field with the given name was
+// cleared in this mutation.
+func (m *ExpenseSplitMutation) FieldCleared(name string) bool {
+	_, ok := m.clearedFields[name]
+	return ok
+}
+
+// ClearField clears the value of the field with the given name. It returns an
+// error if the field is not defined in the schema.
+func (m *ExpenseSplitMutation) ClearField(name string) error {
+	return fmt.Errorf("unknown ExpenseSplit nullable field %s", name)
+}
+
+// ResetField resets all changes in the mutation for the field with the given name.
+// It returns an error if the field is not defined in the schema.
+func (m *ExpenseSplitMutation) ResetField(name string) error {
+	switch name {
+	case expensesplit.FieldCreatedAt:
+		m.ResetCreatedAt()
+		return nil
+	case expensesplit.FieldUpdatedAt:
+		m.ResetUpdatedAt()
+		return nil
+	case expensesplit.FieldShareCents:
+		m.ResetShareCents()
+		return nil
+	}
+	return fmt.Errorf("unknown ExpenseSplit field %s", name)
+}
+
+// AddedEdges returns all edge names that were set/added in this mutation.
+func (m *ExpenseSplitMutation) AddedEdges() []string {
+	edges := make([]string, 0, 3)
+	if m.expense != nil {
+		edges = append(edges, expensesplit.EdgeExpense)
+	}
+	if m.item != nil {
+		edges = append(edges, expensesplit.EdgeItem)
+	}
+	if m.debtor != nil {
+		edges = append(edges, expensesplit.EdgeDebtor)
+	}
+	return edges
+}
+
+// AddedIDs returns all IDs (to other nodes) that were added for the given edge
+// name in this mutation.
+func (m *ExpenseSplitMutation) AddedIDs(name string) []ent.Value {
+	switch name {
+	case expensesplit.EdgeExpense:
+		if id := m.expense; id != nil {
+			return []ent.Value{*id}
+		}
+	case expensesplit.EdgeItem:
+		if id := m.item; id != nil {
+			return []ent.Value{*id}
+		}
+	case expensesplit.EdgeDebtor:
+		if id := m.debtor; id != nil {
+			return []ent.Value{*id}
+		}
+	}
+	return nil
+}
+
+// RemovedEdges returns all edge names that were removed in this mutation.
+func (m *ExpenseSplitMutation) RemovedEdges() []string {
+	edges := make([]string, 0, 3)
+	return edges
+}
+
+// RemovedIDs returns all IDs (to other nodes) that were removed for the edge with
+// the given name in this mutation.
+func (m *ExpenseSplitMutation) RemovedIDs(name string) []ent.Value {
+	return nil
+}
+
+// ClearedEdges returns all edge names that were cleared in this mutation.
+func (m *ExpenseSplitMutation) ClearedEdges() []string {
+	edges := make([]string, 0, 3)
+	if m.clearedexpense {
+		edges = append(edges, expensesplit.EdgeExpense)
+	}
+	if m.cleareditem {
+		edges = append(edges, expensesplit.EdgeItem)
+	}
+	if m.cleareddebtor {
+		edges = append(edges, expensesplit.EdgeDebtor)
+	}
+	return edges
+}
+
+// EdgeCleared returns a boolean which indicates if the edge with the given name
+// was cleared in this mutation.
+func (m *ExpenseSplitMutation) EdgeCleared(name string) bool {
+	switch name {
+	case expensesplit.EdgeExpense:
+		return m.clearedexpense
+	case expensesplit.EdgeItem:
+		return m.cleareditem
+	case expensesplit.EdgeDebtor:
+		return m.cleareddebtor
+	}
+	return false
+}
+
+// ClearEdge clears the value of the edge with the given name. It returns an error
+// if that edge is not defined in the schema.
+func (m *ExpenseSplitMutation) ClearEdge(name string) error {
+	switch name {
+	case expensesplit.EdgeExpense:
+		m.ClearExpense()
+		return nil
+	case expensesplit.EdgeItem:
+		m.ClearItem()
+		return nil
+	case expensesplit.EdgeDebtor:
+		m.ClearDebtor()
+		return nil
+	}
+	return fmt.Errorf("unknown ExpenseSplit unique edge %s", name)
+}
+
+// ResetEdge resets all changes to the edge with the given name in this mutation.
+// It returns an error if the edge is not defined in the schema.
+func (m *ExpenseSplitMutation) ResetEdge(name string) error {
+	switch name {
+	case expensesplit.EdgeExpense:
+		m.ResetExpense()
+		return nil
+	case expensesplit.EdgeItem:
+		m.ResetItem()
+		return nil
+	case expensesplit.EdgeDebtor:
+		m.ResetDebtor()
+		return nil
+	}
+	return fmt.Errorf("unknown ExpenseSplit edge %s", name)
+}
 
 // LedgerMutation represents an operation that mutates the Ledger nodes in the graph.
 type LedgerMutation struct {
 	config
-	op            Op
-	typ           string
-	id            *int
-	name          *string
-	split_mode    *ledger.SplitMode
-	created_at    *time.Time
-	clearedFields map[string]struct{}
-	users         map[int]struct{}
-	removedusers  map[int]struct{}
-	clearedusers  bool
-	done          bool
-	oldValue      func(context.Context) (*Ledger, error)
-	predicates    []predicate.Ledger
+	op              Op
+	typ             string
+	id              *int
+	created_at      *time.Time
+	updated_at      *time.Time
+	name            *string
+	split_mode      *ledger.SplitMode
+	clearedFields   map[string]struct{}
+	users           map[int]struct{}
+	removedusers    map[int]struct{}
+	clearedusers    bool
+	expenses        map[int]struct{}
+	removedexpenses map[int]struct{}
+	clearedexpenses bool
+	tags            map[int]struct{}
+	removedtags     map[int]struct{}
+	clearedtags     bool
+	done            bool
+	oldValue        func(context.Context) (*Ledger, error)
+	predicates      []predicate.Ledger
 }
 
 var _ ent.Mutation = (*LedgerMutation)(nil)
@@ -147,6 +2448,78 @@ func (m *LedgerMutation) IDs(ctx context.Context) ([]int, error) {
 	}
 }
 
+// SetCreatedAt sets the "created_at" field.
+func (m *LedgerMutation) SetCreatedAt(t time.Time) {
+	m.created_at = &t
+}
+
+// CreatedAt returns the value of the "created_at" field in the mutation.
+func (m *LedgerMutation) CreatedAt() (r time.Time, exists bool) {
+	v := m.created_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCreatedAt returns the old "created_at" field's value of the Ledger entity.
+// If the Ledger object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *LedgerMutation) OldCreatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCreatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCreatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCreatedAt: %w", err)
+	}
+	return oldValue.CreatedAt, nil
+}
+
+// ResetCreatedAt resets all changes to the "created_at" field.
+func (m *LedgerMutation) ResetCreatedAt() {
+	m.created_at = nil
+}
+
+// SetUpdatedAt sets the "updated_at" field.
+func (m *LedgerMutation) SetUpdatedAt(t time.Time) {
+	m.updated_at = &t
+}
+
+// UpdatedAt returns the value of the "updated_at" field in the mutation.
+func (m *LedgerMutation) UpdatedAt() (r time.Time, exists bool) {
+	v := m.updated_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldUpdatedAt returns the old "updated_at" field's value of the Ledger entity.
+// If the Ledger object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *LedgerMutation) OldUpdatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldUpdatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldUpdatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldUpdatedAt: %w", err)
+	}
+	return oldValue.UpdatedAt, nil
+}
+
+// ResetUpdatedAt resets all changes to the "updated_at" field.
+func (m *LedgerMutation) ResetUpdatedAt() {
+	m.updated_at = nil
+}
+
 // SetName sets the "name" field.
 func (m *LedgerMutation) SetName(s string) {
 	m.name = &s
@@ -219,42 +2592,6 @@ func (m *LedgerMutation) ResetSplitMode() {
 	m.split_mode = nil
 }
 
-// SetCreatedAt sets the "created_at" field.
-func (m *LedgerMutation) SetCreatedAt(t time.Time) {
-	m.created_at = &t
-}
-
-// CreatedAt returns the value of the "created_at" field in the mutation.
-func (m *LedgerMutation) CreatedAt() (r time.Time, exists bool) {
-	v := m.created_at
-	if v == nil {
-		return
-	}
-	return *v, true
-}
-
-// OldCreatedAt returns the old "created_at" field's value of the Ledger entity.
-// If the Ledger object wasn't provided to the builder, the object is fetched from the database.
-// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
-func (m *LedgerMutation) OldCreatedAt(ctx context.Context) (v time.Time, err error) {
-	if !m.op.Is(OpUpdateOne) {
-		return v, errors.New("OldCreatedAt is only allowed on UpdateOne operations")
-	}
-	if m.id == nil || m.oldValue == nil {
-		return v, errors.New("OldCreatedAt requires an ID field in the mutation")
-	}
-	oldValue, err := m.oldValue(ctx)
-	if err != nil {
-		return v, fmt.Errorf("querying old value for OldCreatedAt: %w", err)
-	}
-	return oldValue.CreatedAt, nil
-}
-
-// ResetCreatedAt resets all changes to the "created_at" field.
-func (m *LedgerMutation) ResetCreatedAt() {
-	m.created_at = nil
-}
-
 // AddUserIDs adds the "users" edge to the User entity by ids.
 func (m *LedgerMutation) AddUserIDs(ids ...int) {
 	if m.users == nil {
@@ -309,6 +2646,114 @@ func (m *LedgerMutation) ResetUsers() {
 	m.removedusers = nil
 }
 
+// AddExpenseIDs adds the "expenses" edge to the Expense entity by ids.
+func (m *LedgerMutation) AddExpenseIDs(ids ...int) {
+	if m.expenses == nil {
+		m.expenses = make(map[int]struct{})
+	}
+	for i := range ids {
+		m.expenses[ids[i]] = struct{}{}
+	}
+}
+
+// ClearExpenses clears the "expenses" edge to the Expense entity.
+func (m *LedgerMutation) ClearExpenses() {
+	m.clearedexpenses = true
+}
+
+// ExpensesCleared reports if the "expenses" edge to the Expense entity was cleared.
+func (m *LedgerMutation) ExpensesCleared() bool {
+	return m.clearedexpenses
+}
+
+// RemoveExpenseIDs removes the "expenses" edge to the Expense entity by IDs.
+func (m *LedgerMutation) RemoveExpenseIDs(ids ...int) {
+	if m.removedexpenses == nil {
+		m.removedexpenses = make(map[int]struct{})
+	}
+	for i := range ids {
+		delete(m.expenses, ids[i])
+		m.removedexpenses[ids[i]] = struct{}{}
+	}
+}
+
+// RemovedExpenses returns the removed IDs of the "expenses" edge to the Expense entity.
+func (m *LedgerMutation) RemovedExpensesIDs() (ids []int) {
+	for id := range m.removedexpenses {
+		ids = append(ids, id)
+	}
+	return
+}
+
+// ExpensesIDs returns the "expenses" edge IDs in the mutation.
+func (m *LedgerMutation) ExpensesIDs() (ids []int) {
+	for id := range m.expenses {
+		ids = append(ids, id)
+	}
+	return
+}
+
+// ResetExpenses resets all changes to the "expenses" edge.
+func (m *LedgerMutation) ResetExpenses() {
+	m.expenses = nil
+	m.clearedexpenses = false
+	m.removedexpenses = nil
+}
+
+// AddTagIDs adds the "tags" edge to the Tag entity by ids.
+func (m *LedgerMutation) AddTagIDs(ids ...int) {
+	if m.tags == nil {
+		m.tags = make(map[int]struct{})
+	}
+	for i := range ids {
+		m.tags[ids[i]] = struct{}{}
+	}
+}
+
+// ClearTags clears the "tags" edge to the Tag entity.
+func (m *LedgerMutation) ClearTags() {
+	m.clearedtags = true
+}
+
+// TagsCleared reports if the "tags" edge to the Tag entity was cleared.
+func (m *LedgerMutation) TagsCleared() bool {
+	return m.clearedtags
+}
+
+// RemoveTagIDs removes the "tags" edge to the Tag entity by IDs.
+func (m *LedgerMutation) RemoveTagIDs(ids ...int) {
+	if m.removedtags == nil {
+		m.removedtags = make(map[int]struct{})
+	}
+	for i := range ids {
+		delete(m.tags, ids[i])
+		m.removedtags[ids[i]] = struct{}{}
+	}
+}
+
+// RemovedTags returns the removed IDs of the "tags" edge to the Tag entity.
+func (m *LedgerMutation) RemovedTagsIDs() (ids []int) {
+	for id := range m.removedtags {
+		ids = append(ids, id)
+	}
+	return
+}
+
+// TagsIDs returns the "tags" edge IDs in the mutation.
+func (m *LedgerMutation) TagsIDs() (ids []int) {
+	for id := range m.tags {
+		ids = append(ids, id)
+	}
+	return
+}
+
+// ResetTags resets all changes to the "tags" edge.
+func (m *LedgerMutation) ResetTags() {
+	m.tags = nil
+	m.clearedtags = false
+	m.removedtags = nil
+}
+
 // Where appends a list predicates to the LedgerMutation builder.
 func (m *LedgerMutation) Where(ps ...predicate.Ledger) {
 	m.predicates = append(m.predicates, ps...)
@@ -343,15 +2788,18 @@ func (m *LedgerMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *LedgerMutation) Fields() []string {
-	fields := make([]string, 0, 3)
+	fields := make([]string, 0, 4)
+	if m.created_at != nil {
+		fields = append(fields, ledger.FieldCreatedAt)
+	}
+	if m.updated_at != nil {
+		fields = append(fields, ledger.FieldUpdatedAt)
+	}
 	if m.name != nil {
 		fields = append(fields, ledger.FieldName)
 	}
 	if m.split_mode != nil {
 		fields = append(fields, ledger.FieldSplitMode)
-	}
-	if m.created_at != nil {
-		fields = append(fields, ledger.FieldCreatedAt)
 	}
 	return fields
 }
@@ -361,12 +2809,14 @@ func (m *LedgerMutation) Fields() []string {
 // schema.
 func (m *LedgerMutation) Field(name string) (ent.Value, bool) {
 	switch name {
+	case ledger.FieldCreatedAt:
+		return m.CreatedAt()
+	case ledger.FieldUpdatedAt:
+		return m.UpdatedAt()
 	case ledger.FieldName:
 		return m.Name()
 	case ledger.FieldSplitMode:
 		return m.SplitMode()
-	case ledger.FieldCreatedAt:
-		return m.CreatedAt()
 	}
 	return nil, false
 }
@@ -376,12 +2826,14 @@ func (m *LedgerMutation) Field(name string) (ent.Value, bool) {
 // database failed.
 func (m *LedgerMutation) OldField(ctx context.Context, name string) (ent.Value, error) {
 	switch name {
+	case ledger.FieldCreatedAt:
+		return m.OldCreatedAt(ctx)
+	case ledger.FieldUpdatedAt:
+		return m.OldUpdatedAt(ctx)
 	case ledger.FieldName:
 		return m.OldName(ctx)
 	case ledger.FieldSplitMode:
 		return m.OldSplitMode(ctx)
-	case ledger.FieldCreatedAt:
-		return m.OldCreatedAt(ctx)
 	}
 	return nil, fmt.Errorf("unknown Ledger field %s", name)
 }
@@ -391,6 +2843,20 @@ func (m *LedgerMutation) OldField(ctx context.Context, name string) (ent.Value, 
 // type.
 func (m *LedgerMutation) SetField(name string, value ent.Value) error {
 	switch name {
+	case ledger.FieldCreatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCreatedAt(v)
+		return nil
+	case ledger.FieldUpdatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetUpdatedAt(v)
+		return nil
 	case ledger.FieldName:
 		v, ok := value.(string)
 		if !ok {
@@ -404,13 +2870,6 @@ func (m *LedgerMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetSplitMode(v)
-		return nil
-	case ledger.FieldCreatedAt:
-		v, ok := value.(time.Time)
-		if !ok {
-			return fmt.Errorf("unexpected type %T for field %s", value, name)
-		}
-		m.SetCreatedAt(v)
 		return nil
 	}
 	return fmt.Errorf("unknown Ledger field %s", name)
@@ -461,14 +2920,17 @@ func (m *LedgerMutation) ClearField(name string) error {
 // It returns an error if the field is not defined in the schema.
 func (m *LedgerMutation) ResetField(name string) error {
 	switch name {
+	case ledger.FieldCreatedAt:
+		m.ResetCreatedAt()
+		return nil
+	case ledger.FieldUpdatedAt:
+		m.ResetUpdatedAt()
+		return nil
 	case ledger.FieldName:
 		m.ResetName()
 		return nil
 	case ledger.FieldSplitMode:
 		m.ResetSplitMode()
-		return nil
-	case ledger.FieldCreatedAt:
-		m.ResetCreatedAt()
 		return nil
 	}
 	return fmt.Errorf("unknown Ledger field %s", name)
@@ -476,9 +2938,15 @@ func (m *LedgerMutation) ResetField(name string) error {
 
 // AddedEdges returns all edge names that were set/added in this mutation.
 func (m *LedgerMutation) AddedEdges() []string {
-	edges := make([]string, 0, 1)
+	edges := make([]string, 0, 3)
 	if m.users != nil {
 		edges = append(edges, ledger.EdgeUsers)
+	}
+	if m.expenses != nil {
+		edges = append(edges, ledger.EdgeExpenses)
+	}
+	if m.tags != nil {
+		edges = append(edges, ledger.EdgeTags)
 	}
 	return edges
 }
@@ -493,15 +2961,33 @@ func (m *LedgerMutation) AddedIDs(name string) []ent.Value {
 			ids = append(ids, id)
 		}
 		return ids
+	case ledger.EdgeExpenses:
+		ids := make([]ent.Value, 0, len(m.expenses))
+		for id := range m.expenses {
+			ids = append(ids, id)
+		}
+		return ids
+	case ledger.EdgeTags:
+		ids := make([]ent.Value, 0, len(m.tags))
+		for id := range m.tags {
+			ids = append(ids, id)
+		}
+		return ids
 	}
 	return nil
 }
 
 // RemovedEdges returns all edge names that were removed in this mutation.
 func (m *LedgerMutation) RemovedEdges() []string {
-	edges := make([]string, 0, 1)
+	edges := make([]string, 0, 3)
 	if m.removedusers != nil {
 		edges = append(edges, ledger.EdgeUsers)
+	}
+	if m.removedexpenses != nil {
+		edges = append(edges, ledger.EdgeExpenses)
+	}
+	if m.removedtags != nil {
+		edges = append(edges, ledger.EdgeTags)
 	}
 	return edges
 }
@@ -516,15 +3002,33 @@ func (m *LedgerMutation) RemovedIDs(name string) []ent.Value {
 			ids = append(ids, id)
 		}
 		return ids
+	case ledger.EdgeExpenses:
+		ids := make([]ent.Value, 0, len(m.removedexpenses))
+		for id := range m.removedexpenses {
+			ids = append(ids, id)
+		}
+		return ids
+	case ledger.EdgeTags:
+		ids := make([]ent.Value, 0, len(m.removedtags))
+		for id := range m.removedtags {
+			ids = append(ids, id)
+		}
+		return ids
 	}
 	return nil
 }
 
 // ClearedEdges returns all edge names that were cleared in this mutation.
 func (m *LedgerMutation) ClearedEdges() []string {
-	edges := make([]string, 0, 1)
+	edges := make([]string, 0, 3)
 	if m.clearedusers {
 		edges = append(edges, ledger.EdgeUsers)
+	}
+	if m.clearedexpenses {
+		edges = append(edges, ledger.EdgeExpenses)
+	}
+	if m.clearedtags {
+		edges = append(edges, ledger.EdgeTags)
 	}
 	return edges
 }
@@ -535,6 +3039,10 @@ func (m *LedgerMutation) EdgeCleared(name string) bool {
 	switch name {
 	case ledger.EdgeUsers:
 		return m.clearedusers
+	case ledger.EdgeExpenses:
+		return m.clearedexpenses
+	case ledger.EdgeTags:
+		return m.clearedtags
 	}
 	return false
 }
@@ -554,6 +3062,12 @@ func (m *LedgerMutation) ResetEdge(name string) error {
 	case ledger.EdgeUsers:
 		m.ResetUsers()
 		return nil
+	case ledger.EdgeExpenses:
+		m.ResetExpenses()
+		return nil
+	case ledger.EdgeTags:
+		m.ResetTags()
+		return nil
 	}
 	return fmt.Errorf("unknown Ledger edge %s", name)
 }
@@ -563,10 +3077,11 @@ type MembershipMutation struct {
 	config
 	op               Op
 	typ              string
+	created_at       *time.Time
+	updated_at       *time.Time
 	role             *membership.Role
 	balance_cents    *int64
 	addbalance_cents *int64
-	joined_at        *time.Time
 	clearedFields    map[string]struct{}
 	user             *int
 	cleareduser      bool
@@ -613,6 +3128,44 @@ func (m MembershipMutation) Tx() (*Tx, error) {
 	tx := &Tx{config: m.config}
 	tx.init()
 	return tx, nil
+}
+
+// SetCreatedAt sets the "created_at" field.
+func (m *MembershipMutation) SetCreatedAt(t time.Time) {
+	m.created_at = &t
+}
+
+// CreatedAt returns the value of the "created_at" field in the mutation.
+func (m *MembershipMutation) CreatedAt() (r time.Time, exists bool) {
+	v := m.created_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetCreatedAt resets all changes to the "created_at" field.
+func (m *MembershipMutation) ResetCreatedAt() {
+	m.created_at = nil
+}
+
+// SetUpdatedAt sets the "updated_at" field.
+func (m *MembershipMutation) SetUpdatedAt(t time.Time) {
+	m.updated_at = &t
+}
+
+// UpdatedAt returns the value of the "updated_at" field in the mutation.
+func (m *MembershipMutation) UpdatedAt() (r time.Time, exists bool) {
+	v := m.updated_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetUpdatedAt resets all changes to the "updated_at" field.
+func (m *MembershipMutation) ResetUpdatedAt() {
+	m.updated_at = nil
 }
 
 // SetUserID sets the "user_id" field.
@@ -711,25 +3264,6 @@ func (m *MembershipMutation) ResetBalanceCents() {
 	m.addbalance_cents = nil
 }
 
-// SetJoinedAt sets the "joined_at" field.
-func (m *MembershipMutation) SetJoinedAt(t time.Time) {
-	m.joined_at = &t
-}
-
-// JoinedAt returns the value of the "joined_at" field in the mutation.
-func (m *MembershipMutation) JoinedAt() (r time.Time, exists bool) {
-	v := m.joined_at
-	if v == nil {
-		return
-	}
-	return *v, true
-}
-
-// ResetJoinedAt resets all changes to the "joined_at" field.
-func (m *MembershipMutation) ResetJoinedAt() {
-	m.joined_at = nil
-}
-
 // ClearUser clears the "user" edge to the User entity.
 func (m *MembershipMutation) ClearUser() {
 	m.cleareduser = true
@@ -818,7 +3352,13 @@ func (m *MembershipMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *MembershipMutation) Fields() []string {
-	fields := make([]string, 0, 5)
+	fields := make([]string, 0, 6)
+	if m.created_at != nil {
+		fields = append(fields, membership.FieldCreatedAt)
+	}
+	if m.updated_at != nil {
+		fields = append(fields, membership.FieldUpdatedAt)
+	}
 	if m.user != nil {
 		fields = append(fields, membership.FieldUserID)
 	}
@@ -831,9 +3371,6 @@ func (m *MembershipMutation) Fields() []string {
 	if m.balance_cents != nil {
 		fields = append(fields, membership.FieldBalanceCents)
 	}
-	if m.joined_at != nil {
-		fields = append(fields, membership.FieldJoinedAt)
-	}
 	return fields
 }
 
@@ -842,6 +3379,10 @@ func (m *MembershipMutation) Fields() []string {
 // schema.
 func (m *MembershipMutation) Field(name string) (ent.Value, bool) {
 	switch name {
+	case membership.FieldCreatedAt:
+		return m.CreatedAt()
+	case membership.FieldUpdatedAt:
+		return m.UpdatedAt()
 	case membership.FieldUserID:
 		return m.UserID()
 	case membership.FieldLedgerID:
@@ -850,8 +3391,6 @@ func (m *MembershipMutation) Field(name string) (ent.Value, bool) {
 		return m.Role()
 	case membership.FieldBalanceCents:
 		return m.BalanceCents()
-	case membership.FieldJoinedAt:
-		return m.JoinedAt()
 	}
 	return nil, false
 }
@@ -868,6 +3407,20 @@ func (m *MembershipMutation) OldField(ctx context.Context, name string) (ent.Val
 // type.
 func (m *MembershipMutation) SetField(name string, value ent.Value) error {
 	switch name {
+	case membership.FieldCreatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCreatedAt(v)
+		return nil
+	case membership.FieldUpdatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetUpdatedAt(v)
+		return nil
 	case membership.FieldUserID:
 		v, ok := value.(int)
 		if !ok {
@@ -895,13 +3448,6 @@ func (m *MembershipMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetBalanceCents(v)
-		return nil
-	case membership.FieldJoinedAt:
-		v, ok := value.(time.Time)
-		if !ok {
-			return fmt.Errorf("unexpected type %T for field %s", value, name)
-		}
-		m.SetJoinedAt(v)
 		return nil
 	}
 	return fmt.Errorf("unknown Membership field %s", name)
@@ -967,6 +3513,12 @@ func (m *MembershipMutation) ClearField(name string) error {
 // It returns an error if the field is not defined in the schema.
 func (m *MembershipMutation) ResetField(name string) error {
 	switch name {
+	case membership.FieldCreatedAt:
+		m.ResetCreatedAt()
+		return nil
+	case membership.FieldUpdatedAt:
+		m.ResetUpdatedAt()
+		return nil
 	case membership.FieldUserID:
 		m.ResetUserID()
 		return nil
@@ -978,9 +3530,6 @@ func (m *MembershipMutation) ResetField(name string) error {
 		return nil
 	case membership.FieldBalanceCents:
 		m.ResetBalanceCents()
-		return nil
-	case membership.FieldJoinedAt:
-		m.ResetJoinedAt()
 		return nil
 	}
 	return fmt.Errorf("unknown Membership field %s", name)
@@ -1078,22 +3627,615 @@ func (m *MembershipMutation) ResetEdge(name string) error {
 	return fmt.Errorf("unknown Membership edge %s", name)
 }
 
+// TagMutation represents an operation that mutates the Tag nodes in the graph.
+type TagMutation struct {
+	config
+	op              Op
+	typ             string
+	id              *int
+	created_at      *time.Time
+	updated_at      *time.Time
+	name            *string
+	clearedFields   map[string]struct{}
+	ledger          *int
+	clearedledger   bool
+	expenses        map[int]struct{}
+	removedexpenses map[int]struct{}
+	clearedexpenses bool
+	done            bool
+	oldValue        func(context.Context) (*Tag, error)
+	predicates      []predicate.Tag
+}
+
+var _ ent.Mutation = (*TagMutation)(nil)
+
+// tagOption allows management of the mutation configuration using functional options.
+type tagOption func(*TagMutation)
+
+// newTagMutation creates new mutation for the Tag entity.
+func newTagMutation(c config, op Op, opts ...tagOption) *TagMutation {
+	m := &TagMutation{
+		config:        c,
+		op:            op,
+		typ:           TypeTag,
+		clearedFields: make(map[string]struct{}),
+	}
+	for _, opt := range opts {
+		opt(m)
+	}
+	return m
+}
+
+// withTagID sets the ID field of the mutation.
+func withTagID(id int) tagOption {
+	return func(m *TagMutation) {
+		var (
+			err   error
+			once  sync.Once
+			value *Tag
+		)
+		m.oldValue = func(ctx context.Context) (*Tag, error) {
+			once.Do(func() {
+				if m.done {
+					err = errors.New("querying old values post mutation is not allowed")
+				} else {
+					value, err = m.Client().Tag.Get(ctx, id)
+				}
+			})
+			return value, err
+		}
+		m.id = &id
+	}
+}
+
+// withTag sets the old Tag of the mutation.
+func withTag(node *Tag) tagOption {
+	return func(m *TagMutation) {
+		m.oldValue = func(context.Context) (*Tag, error) {
+			return node, nil
+		}
+		m.id = &node.ID
+	}
+}
+
+// Client returns a new `ent.Client` from the mutation. If the mutation was
+// executed in a transaction (ent.Tx), a transactional client is returned.
+func (m TagMutation) Client() *Client {
+	client := &Client{config: m.config}
+	client.init()
+	return client
+}
+
+// Tx returns an `ent.Tx` for mutations that were executed in transactions;
+// it returns an error otherwise.
+func (m TagMutation) Tx() (*Tx, error) {
+	if _, ok := m.driver.(*txDriver); !ok {
+		return nil, errors.New("ent: mutation is not running in a transaction")
+	}
+	tx := &Tx{config: m.config}
+	tx.init()
+	return tx, nil
+}
+
+// ID returns the ID value in the mutation. Note that the ID is only available
+// if it was provided to the builder or after it was returned from the database.
+func (m *TagMutation) ID() (id int, exists bool) {
+	if m.id == nil {
+		return
+	}
+	return *m.id, true
+}
+
+// IDs queries the database and returns the entity ids that match the mutation's predicate.
+// That means, if the mutation is applied within a transaction with an isolation level such
+// as sql.LevelSerializable, the returned ids match the ids of the rows that will be updated
+// or updated by the mutation.
+func (m *TagMutation) IDs(ctx context.Context) ([]int, error) {
+	switch {
+	case m.op.Is(OpUpdateOne | OpDeleteOne):
+		id, exists := m.ID()
+		if exists {
+			return []int{id}, nil
+		}
+		fallthrough
+	case m.op.Is(OpUpdate | OpDelete):
+		return m.Client().Tag.Query().Where(m.predicates...).IDs(ctx)
+	default:
+		return nil, fmt.Errorf("IDs is not allowed on %s operations", m.op)
+	}
+}
+
+// SetCreatedAt sets the "created_at" field.
+func (m *TagMutation) SetCreatedAt(t time.Time) {
+	m.created_at = &t
+}
+
+// CreatedAt returns the value of the "created_at" field in the mutation.
+func (m *TagMutation) CreatedAt() (r time.Time, exists bool) {
+	v := m.created_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCreatedAt returns the old "created_at" field's value of the Tag entity.
+// If the Tag object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *TagMutation) OldCreatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCreatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCreatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCreatedAt: %w", err)
+	}
+	return oldValue.CreatedAt, nil
+}
+
+// ResetCreatedAt resets all changes to the "created_at" field.
+func (m *TagMutation) ResetCreatedAt() {
+	m.created_at = nil
+}
+
+// SetUpdatedAt sets the "updated_at" field.
+func (m *TagMutation) SetUpdatedAt(t time.Time) {
+	m.updated_at = &t
+}
+
+// UpdatedAt returns the value of the "updated_at" field in the mutation.
+func (m *TagMutation) UpdatedAt() (r time.Time, exists bool) {
+	v := m.updated_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldUpdatedAt returns the old "updated_at" field's value of the Tag entity.
+// If the Tag object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *TagMutation) OldUpdatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldUpdatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldUpdatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldUpdatedAt: %w", err)
+	}
+	return oldValue.UpdatedAt, nil
+}
+
+// ResetUpdatedAt resets all changes to the "updated_at" field.
+func (m *TagMutation) ResetUpdatedAt() {
+	m.updated_at = nil
+}
+
+// SetName sets the "name" field.
+func (m *TagMutation) SetName(s string) {
+	m.name = &s
+}
+
+// Name returns the value of the "name" field in the mutation.
+func (m *TagMutation) Name() (r string, exists bool) {
+	v := m.name
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldName returns the old "name" field's value of the Tag entity.
+// If the Tag object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *TagMutation) OldName(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldName is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldName requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldName: %w", err)
+	}
+	return oldValue.Name, nil
+}
+
+// ResetName resets all changes to the "name" field.
+func (m *TagMutation) ResetName() {
+	m.name = nil
+}
+
+// SetLedgerID sets the "ledger" edge to the Ledger entity by id.
+func (m *TagMutation) SetLedgerID(id int) {
+	m.ledger = &id
+}
+
+// ClearLedger clears the "ledger" edge to the Ledger entity.
+func (m *TagMutation) ClearLedger() {
+	m.clearedledger = true
+}
+
+// LedgerCleared reports if the "ledger" edge to the Ledger entity was cleared.
+func (m *TagMutation) LedgerCleared() bool {
+	return m.clearedledger
+}
+
+// LedgerID returns the "ledger" edge ID in the mutation.
+func (m *TagMutation) LedgerID() (id int, exists bool) {
+	if m.ledger != nil {
+		return *m.ledger, true
+	}
+	return
+}
+
+// LedgerIDs returns the "ledger" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// LedgerID instead. It exists only for internal usage by the builders.
+func (m *TagMutation) LedgerIDs() (ids []int) {
+	if id := m.ledger; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetLedger resets all changes to the "ledger" edge.
+func (m *TagMutation) ResetLedger() {
+	m.ledger = nil
+	m.clearedledger = false
+}
+
+// AddExpenseIDs adds the "expenses" edge to the Expense entity by ids.
+func (m *TagMutation) AddExpenseIDs(ids ...int) {
+	if m.expenses == nil {
+		m.expenses = make(map[int]struct{})
+	}
+	for i := range ids {
+		m.expenses[ids[i]] = struct{}{}
+	}
+}
+
+// ClearExpenses clears the "expenses" edge to the Expense entity.
+func (m *TagMutation) ClearExpenses() {
+	m.clearedexpenses = true
+}
+
+// ExpensesCleared reports if the "expenses" edge to the Expense entity was cleared.
+func (m *TagMutation) ExpensesCleared() bool {
+	return m.clearedexpenses
+}
+
+// RemoveExpenseIDs removes the "expenses" edge to the Expense entity by IDs.
+func (m *TagMutation) RemoveExpenseIDs(ids ...int) {
+	if m.removedexpenses == nil {
+		m.removedexpenses = make(map[int]struct{})
+	}
+	for i := range ids {
+		delete(m.expenses, ids[i])
+		m.removedexpenses[ids[i]] = struct{}{}
+	}
+}
+
+// RemovedExpenses returns the removed IDs of the "expenses" edge to the Expense entity.
+func (m *TagMutation) RemovedExpensesIDs() (ids []int) {
+	for id := range m.removedexpenses {
+		ids = append(ids, id)
+	}
+	return
+}
+
+// ExpensesIDs returns the "expenses" edge IDs in the mutation.
+func (m *TagMutation) ExpensesIDs() (ids []int) {
+	for id := range m.expenses {
+		ids = append(ids, id)
+	}
+	return
+}
+
+// ResetExpenses resets all changes to the "expenses" edge.
+func (m *TagMutation) ResetExpenses() {
+	m.expenses = nil
+	m.clearedexpenses = false
+	m.removedexpenses = nil
+}
+
+// Where appends a list predicates to the TagMutation builder.
+func (m *TagMutation) Where(ps ...predicate.Tag) {
+	m.predicates = append(m.predicates, ps...)
+}
+
+// WhereP appends storage-level predicates to the TagMutation builder. Using this method,
+// users can use type-assertion to append predicates that do not depend on any generated package.
+func (m *TagMutation) WhereP(ps ...func(*sql.Selector)) {
+	p := make([]predicate.Tag, len(ps))
+	for i := range ps {
+		p[i] = ps[i]
+	}
+	m.Where(p...)
+}
+
+// Op returns the operation name.
+func (m *TagMutation) Op() Op {
+	return m.op
+}
+
+// SetOp allows setting the mutation operation.
+func (m *TagMutation) SetOp(op Op) {
+	m.op = op
+}
+
+// Type returns the node type of this mutation (Tag).
+func (m *TagMutation) Type() string {
+	return m.typ
+}
+
+// Fields returns all fields that were changed during this mutation. Note that in
+// order to get all numeric fields that were incremented/decremented, call
+// AddedFields().
+func (m *TagMutation) Fields() []string {
+	fields := make([]string, 0, 3)
+	if m.created_at != nil {
+		fields = append(fields, tag.FieldCreatedAt)
+	}
+	if m.updated_at != nil {
+		fields = append(fields, tag.FieldUpdatedAt)
+	}
+	if m.name != nil {
+		fields = append(fields, tag.FieldName)
+	}
+	return fields
+}
+
+// Field returns the value of a field with the given name. The second boolean
+// return value indicates that this field was not set, or was not defined in the
+// schema.
+func (m *TagMutation) Field(name string) (ent.Value, bool) {
+	switch name {
+	case tag.FieldCreatedAt:
+		return m.CreatedAt()
+	case tag.FieldUpdatedAt:
+		return m.UpdatedAt()
+	case tag.FieldName:
+		return m.Name()
+	}
+	return nil, false
+}
+
+// OldField returns the old value of the field from the database. An error is
+// returned if the mutation operation is not UpdateOne, or the query to the
+// database failed.
+func (m *TagMutation) OldField(ctx context.Context, name string) (ent.Value, error) {
+	switch name {
+	case tag.FieldCreatedAt:
+		return m.OldCreatedAt(ctx)
+	case tag.FieldUpdatedAt:
+		return m.OldUpdatedAt(ctx)
+	case tag.FieldName:
+		return m.OldName(ctx)
+	}
+	return nil, fmt.Errorf("unknown Tag field %s", name)
+}
+
+// SetField sets the value of a field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *TagMutation) SetField(name string, value ent.Value) error {
+	switch name {
+	case tag.FieldCreatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCreatedAt(v)
+		return nil
+	case tag.FieldUpdatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetUpdatedAt(v)
+		return nil
+	case tag.FieldName:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetName(v)
+		return nil
+	}
+	return fmt.Errorf("unknown Tag field %s", name)
+}
+
+// AddedFields returns all numeric fields that were incremented/decremented during
+// this mutation.
+func (m *TagMutation) AddedFields() []string {
+	return nil
+}
+
+// AddedField returns the numeric value that was incremented/decremented on a field
+// with the given name. The second boolean return value indicates that this field
+// was not set, or was not defined in the schema.
+func (m *TagMutation) AddedField(name string) (ent.Value, bool) {
+	return nil, false
+}
+
+// AddField adds the value to the field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *TagMutation) AddField(name string, value ent.Value) error {
+	switch name {
+	}
+	return fmt.Errorf("unknown Tag numeric field %s", name)
+}
+
+// ClearedFields returns all nullable fields that were cleared during this
+// mutation.
+func (m *TagMutation) ClearedFields() []string {
+	return nil
+}
+
+// FieldCleared returns a boolean indicating if a field with the given name was
+// cleared in this mutation.
+func (m *TagMutation) FieldCleared(name string) bool {
+	_, ok := m.clearedFields[name]
+	return ok
+}
+
+// ClearField clears the value of the field with the given name. It returns an
+// error if the field is not defined in the schema.
+func (m *TagMutation) ClearField(name string) error {
+	return fmt.Errorf("unknown Tag nullable field %s", name)
+}
+
+// ResetField resets all changes in the mutation for the field with the given name.
+// It returns an error if the field is not defined in the schema.
+func (m *TagMutation) ResetField(name string) error {
+	switch name {
+	case tag.FieldCreatedAt:
+		m.ResetCreatedAt()
+		return nil
+	case tag.FieldUpdatedAt:
+		m.ResetUpdatedAt()
+		return nil
+	case tag.FieldName:
+		m.ResetName()
+		return nil
+	}
+	return fmt.Errorf("unknown Tag field %s", name)
+}
+
+// AddedEdges returns all edge names that were set/added in this mutation.
+func (m *TagMutation) AddedEdges() []string {
+	edges := make([]string, 0, 2)
+	if m.ledger != nil {
+		edges = append(edges, tag.EdgeLedger)
+	}
+	if m.expenses != nil {
+		edges = append(edges, tag.EdgeExpenses)
+	}
+	return edges
+}
+
+// AddedIDs returns all IDs (to other nodes) that were added for the given edge
+// name in this mutation.
+func (m *TagMutation) AddedIDs(name string) []ent.Value {
+	switch name {
+	case tag.EdgeLedger:
+		if id := m.ledger; id != nil {
+			return []ent.Value{*id}
+		}
+	case tag.EdgeExpenses:
+		ids := make([]ent.Value, 0, len(m.expenses))
+		for id := range m.expenses {
+			ids = append(ids, id)
+		}
+		return ids
+	}
+	return nil
+}
+
+// RemovedEdges returns all edge names that were removed in this mutation.
+func (m *TagMutation) RemovedEdges() []string {
+	edges := make([]string, 0, 2)
+	if m.removedexpenses != nil {
+		edges = append(edges, tag.EdgeExpenses)
+	}
+	return edges
+}
+
+// RemovedIDs returns all IDs (to other nodes) that were removed for the edge with
+// the given name in this mutation.
+func (m *TagMutation) RemovedIDs(name string) []ent.Value {
+	switch name {
+	case tag.EdgeExpenses:
+		ids := make([]ent.Value, 0, len(m.removedexpenses))
+		for id := range m.removedexpenses {
+			ids = append(ids, id)
+		}
+		return ids
+	}
+	return nil
+}
+
+// ClearedEdges returns all edge names that were cleared in this mutation.
+func (m *TagMutation) ClearedEdges() []string {
+	edges := make([]string, 0, 2)
+	if m.clearedledger {
+		edges = append(edges, tag.EdgeLedger)
+	}
+	if m.clearedexpenses {
+		edges = append(edges, tag.EdgeExpenses)
+	}
+	return edges
+}
+
+// EdgeCleared returns a boolean which indicates if the edge with the given name
+// was cleared in this mutation.
+func (m *TagMutation) EdgeCleared(name string) bool {
+	switch name {
+	case tag.EdgeLedger:
+		return m.clearedledger
+	case tag.EdgeExpenses:
+		return m.clearedexpenses
+	}
+	return false
+}
+
+// ClearEdge clears the value of the edge with the given name. It returns an error
+// if that edge is not defined in the schema.
+func (m *TagMutation) ClearEdge(name string) error {
+	switch name {
+	case tag.EdgeLedger:
+		m.ClearLedger()
+		return nil
+	}
+	return fmt.Errorf("unknown Tag unique edge %s", name)
+}
+
+// ResetEdge resets all changes to the edge with the given name in this mutation.
+// It returns an error if the edge is not defined in the schema.
+func (m *TagMutation) ResetEdge(name string) error {
+	switch name {
+	case tag.EdgeLedger:
+		m.ResetLedger()
+		return nil
+	case tag.EdgeExpenses:
+		m.ResetExpenses()
+		return nil
+	}
+	return fmt.Errorf("unknown Tag edge %s", name)
+}
+
 // UserMutation represents an operation that mutates the User nodes in the graph.
 type UserMutation struct {
 	config
-	op             Op
-	typ            string
-	id             *int
-	name           *string
-	email          *string
-	created_at     *time.Time
-	clearedFields  map[string]struct{}
-	ledgers        map[int]struct{}
-	removedledgers map[int]struct{}
-	clearedledgers bool
-	done           bool
-	oldValue       func(context.Context) (*User, error)
-	predicates     []predicate.User
+	op                    Op
+	typ                   string
+	id                    *int
+	created_at            *time.Time
+	updated_at            *time.Time
+	name                  *string
+	email                 *string
+	clearedFields         map[string]struct{}
+	ledgers               map[int]struct{}
+	removedledgers        map[int]struct{}
+	clearedledgers        bool
+	paid_expenses         map[int]struct{}
+	removedpaid_expenses  map[int]struct{}
+	clearedpaid_expenses  bool
+	expense_splits        map[int]struct{}
+	removedexpense_splits map[int]struct{}
+	clearedexpense_splits bool
+	done                  bool
+	oldValue              func(context.Context) (*User, error)
+	predicates            []predicate.User
 }
 
 var _ ent.Mutation = (*UserMutation)(nil)
@@ -1194,6 +4336,78 @@ func (m *UserMutation) IDs(ctx context.Context) ([]int, error) {
 	}
 }
 
+// SetCreatedAt sets the "created_at" field.
+func (m *UserMutation) SetCreatedAt(t time.Time) {
+	m.created_at = &t
+}
+
+// CreatedAt returns the value of the "created_at" field in the mutation.
+func (m *UserMutation) CreatedAt() (r time.Time, exists bool) {
+	v := m.created_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCreatedAt returns the old "created_at" field's value of the User entity.
+// If the User object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *UserMutation) OldCreatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCreatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCreatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCreatedAt: %w", err)
+	}
+	return oldValue.CreatedAt, nil
+}
+
+// ResetCreatedAt resets all changes to the "created_at" field.
+func (m *UserMutation) ResetCreatedAt() {
+	m.created_at = nil
+}
+
+// SetUpdatedAt sets the "updated_at" field.
+func (m *UserMutation) SetUpdatedAt(t time.Time) {
+	m.updated_at = &t
+}
+
+// UpdatedAt returns the value of the "updated_at" field in the mutation.
+func (m *UserMutation) UpdatedAt() (r time.Time, exists bool) {
+	v := m.updated_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldUpdatedAt returns the old "updated_at" field's value of the User entity.
+// If the User object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *UserMutation) OldUpdatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldUpdatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldUpdatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldUpdatedAt: %w", err)
+	}
+	return oldValue.UpdatedAt, nil
+}
+
+// ResetUpdatedAt resets all changes to the "updated_at" field.
+func (m *UserMutation) ResetUpdatedAt() {
+	m.updated_at = nil
+}
+
 // SetName sets the "name" field.
 func (m *UserMutation) SetName(s string) {
 	m.name = &s
@@ -1266,42 +4480,6 @@ func (m *UserMutation) ResetEmail() {
 	m.email = nil
 }
 
-// SetCreatedAt sets the "created_at" field.
-func (m *UserMutation) SetCreatedAt(t time.Time) {
-	m.created_at = &t
-}
-
-// CreatedAt returns the value of the "created_at" field in the mutation.
-func (m *UserMutation) CreatedAt() (r time.Time, exists bool) {
-	v := m.created_at
-	if v == nil {
-		return
-	}
-	return *v, true
-}
-
-// OldCreatedAt returns the old "created_at" field's value of the User entity.
-// If the User object wasn't provided to the builder, the object is fetched from the database.
-// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
-func (m *UserMutation) OldCreatedAt(ctx context.Context) (v time.Time, err error) {
-	if !m.op.Is(OpUpdateOne) {
-		return v, errors.New("OldCreatedAt is only allowed on UpdateOne operations")
-	}
-	if m.id == nil || m.oldValue == nil {
-		return v, errors.New("OldCreatedAt requires an ID field in the mutation")
-	}
-	oldValue, err := m.oldValue(ctx)
-	if err != nil {
-		return v, fmt.Errorf("querying old value for OldCreatedAt: %w", err)
-	}
-	return oldValue.CreatedAt, nil
-}
-
-// ResetCreatedAt resets all changes to the "created_at" field.
-func (m *UserMutation) ResetCreatedAt() {
-	m.created_at = nil
-}
-
 // AddLedgerIDs adds the "ledgers" edge to the Ledger entity by ids.
 func (m *UserMutation) AddLedgerIDs(ids ...int) {
 	if m.ledgers == nil {
@@ -1356,6 +4534,114 @@ func (m *UserMutation) ResetLedgers() {
 	m.removedledgers = nil
 }
 
+// AddPaidExpenseIDs adds the "paid_expenses" edge to the Expense entity by ids.
+func (m *UserMutation) AddPaidExpenseIDs(ids ...int) {
+	if m.paid_expenses == nil {
+		m.paid_expenses = make(map[int]struct{})
+	}
+	for i := range ids {
+		m.paid_expenses[ids[i]] = struct{}{}
+	}
+}
+
+// ClearPaidExpenses clears the "paid_expenses" edge to the Expense entity.
+func (m *UserMutation) ClearPaidExpenses() {
+	m.clearedpaid_expenses = true
+}
+
+// PaidExpensesCleared reports if the "paid_expenses" edge to the Expense entity was cleared.
+func (m *UserMutation) PaidExpensesCleared() bool {
+	return m.clearedpaid_expenses
+}
+
+// RemovePaidExpenseIDs removes the "paid_expenses" edge to the Expense entity by IDs.
+func (m *UserMutation) RemovePaidExpenseIDs(ids ...int) {
+	if m.removedpaid_expenses == nil {
+		m.removedpaid_expenses = make(map[int]struct{})
+	}
+	for i := range ids {
+		delete(m.paid_expenses, ids[i])
+		m.removedpaid_expenses[ids[i]] = struct{}{}
+	}
+}
+
+// RemovedPaidExpenses returns the removed IDs of the "paid_expenses" edge to the Expense entity.
+func (m *UserMutation) RemovedPaidExpensesIDs() (ids []int) {
+	for id := range m.removedpaid_expenses {
+		ids = append(ids, id)
+	}
+	return
+}
+
+// PaidExpensesIDs returns the "paid_expenses" edge IDs in the mutation.
+func (m *UserMutation) PaidExpensesIDs() (ids []int) {
+	for id := range m.paid_expenses {
+		ids = append(ids, id)
+	}
+	return
+}
+
+// ResetPaidExpenses resets all changes to the "paid_expenses" edge.
+func (m *UserMutation) ResetPaidExpenses() {
+	m.paid_expenses = nil
+	m.clearedpaid_expenses = false
+	m.removedpaid_expenses = nil
+}
+
+// AddExpenseSplitIDs adds the "expense_splits" edge to the ExpenseSplit entity by ids.
+func (m *UserMutation) AddExpenseSplitIDs(ids ...int) {
+	if m.expense_splits == nil {
+		m.expense_splits = make(map[int]struct{})
+	}
+	for i := range ids {
+		m.expense_splits[ids[i]] = struct{}{}
+	}
+}
+
+// ClearExpenseSplits clears the "expense_splits" edge to the ExpenseSplit entity.
+func (m *UserMutation) ClearExpenseSplits() {
+	m.clearedexpense_splits = true
+}
+
+// ExpenseSplitsCleared reports if the "expense_splits" edge to the ExpenseSplit entity was cleared.
+func (m *UserMutation) ExpenseSplitsCleared() bool {
+	return m.clearedexpense_splits
+}
+
+// RemoveExpenseSplitIDs removes the "expense_splits" edge to the ExpenseSplit entity by IDs.
+func (m *UserMutation) RemoveExpenseSplitIDs(ids ...int) {
+	if m.removedexpense_splits == nil {
+		m.removedexpense_splits = make(map[int]struct{})
+	}
+	for i := range ids {
+		delete(m.expense_splits, ids[i])
+		m.removedexpense_splits[ids[i]] = struct{}{}
+	}
+}
+
+// RemovedExpenseSplits returns the removed IDs of the "expense_splits" edge to the ExpenseSplit entity.
+func (m *UserMutation) RemovedExpenseSplitsIDs() (ids []int) {
+	for id := range m.removedexpense_splits {
+		ids = append(ids, id)
+	}
+	return
+}
+
+// ExpenseSplitsIDs returns the "expense_splits" edge IDs in the mutation.
+func (m *UserMutation) ExpenseSplitsIDs() (ids []int) {
+	for id := range m.expense_splits {
+		ids = append(ids, id)
+	}
+	return
+}
+
+// ResetExpenseSplits resets all changes to the "expense_splits" edge.
+func (m *UserMutation) ResetExpenseSplits() {
+	m.expense_splits = nil
+	m.clearedexpense_splits = false
+	m.removedexpense_splits = nil
+}
+
 // Where appends a list predicates to the UserMutation builder.
 func (m *UserMutation) Where(ps ...predicate.User) {
 	m.predicates = append(m.predicates, ps...)
@@ -1390,15 +4676,18 @@ func (m *UserMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *UserMutation) Fields() []string {
-	fields := make([]string, 0, 3)
+	fields := make([]string, 0, 4)
+	if m.created_at != nil {
+		fields = append(fields, user.FieldCreatedAt)
+	}
+	if m.updated_at != nil {
+		fields = append(fields, user.FieldUpdatedAt)
+	}
 	if m.name != nil {
 		fields = append(fields, user.FieldName)
 	}
 	if m.email != nil {
 		fields = append(fields, user.FieldEmail)
-	}
-	if m.created_at != nil {
-		fields = append(fields, user.FieldCreatedAt)
 	}
 	return fields
 }
@@ -1408,12 +4697,14 @@ func (m *UserMutation) Fields() []string {
 // schema.
 func (m *UserMutation) Field(name string) (ent.Value, bool) {
 	switch name {
+	case user.FieldCreatedAt:
+		return m.CreatedAt()
+	case user.FieldUpdatedAt:
+		return m.UpdatedAt()
 	case user.FieldName:
 		return m.Name()
 	case user.FieldEmail:
 		return m.Email()
-	case user.FieldCreatedAt:
-		return m.CreatedAt()
 	}
 	return nil, false
 }
@@ -1423,12 +4714,14 @@ func (m *UserMutation) Field(name string) (ent.Value, bool) {
 // database failed.
 func (m *UserMutation) OldField(ctx context.Context, name string) (ent.Value, error) {
 	switch name {
+	case user.FieldCreatedAt:
+		return m.OldCreatedAt(ctx)
+	case user.FieldUpdatedAt:
+		return m.OldUpdatedAt(ctx)
 	case user.FieldName:
 		return m.OldName(ctx)
 	case user.FieldEmail:
 		return m.OldEmail(ctx)
-	case user.FieldCreatedAt:
-		return m.OldCreatedAt(ctx)
 	}
 	return nil, fmt.Errorf("unknown User field %s", name)
 }
@@ -1438,6 +4731,20 @@ func (m *UserMutation) OldField(ctx context.Context, name string) (ent.Value, er
 // type.
 func (m *UserMutation) SetField(name string, value ent.Value) error {
 	switch name {
+	case user.FieldCreatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCreatedAt(v)
+		return nil
+	case user.FieldUpdatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetUpdatedAt(v)
+		return nil
 	case user.FieldName:
 		v, ok := value.(string)
 		if !ok {
@@ -1451,13 +4758,6 @@ func (m *UserMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetEmail(v)
-		return nil
-	case user.FieldCreatedAt:
-		v, ok := value.(time.Time)
-		if !ok {
-			return fmt.Errorf("unexpected type %T for field %s", value, name)
-		}
-		m.SetCreatedAt(v)
 		return nil
 	}
 	return fmt.Errorf("unknown User field %s", name)
@@ -1508,14 +4808,17 @@ func (m *UserMutation) ClearField(name string) error {
 // It returns an error if the field is not defined in the schema.
 func (m *UserMutation) ResetField(name string) error {
 	switch name {
+	case user.FieldCreatedAt:
+		m.ResetCreatedAt()
+		return nil
+	case user.FieldUpdatedAt:
+		m.ResetUpdatedAt()
+		return nil
 	case user.FieldName:
 		m.ResetName()
 		return nil
 	case user.FieldEmail:
 		m.ResetEmail()
-		return nil
-	case user.FieldCreatedAt:
-		m.ResetCreatedAt()
 		return nil
 	}
 	return fmt.Errorf("unknown User field %s", name)
@@ -1523,9 +4826,15 @@ func (m *UserMutation) ResetField(name string) error {
 
 // AddedEdges returns all edge names that were set/added in this mutation.
 func (m *UserMutation) AddedEdges() []string {
-	edges := make([]string, 0, 1)
+	edges := make([]string, 0, 3)
 	if m.ledgers != nil {
 		edges = append(edges, user.EdgeLedgers)
+	}
+	if m.paid_expenses != nil {
+		edges = append(edges, user.EdgePaidExpenses)
+	}
+	if m.expense_splits != nil {
+		edges = append(edges, user.EdgeExpenseSplits)
 	}
 	return edges
 }
@@ -1540,15 +4849,33 @@ func (m *UserMutation) AddedIDs(name string) []ent.Value {
 			ids = append(ids, id)
 		}
 		return ids
+	case user.EdgePaidExpenses:
+		ids := make([]ent.Value, 0, len(m.paid_expenses))
+		for id := range m.paid_expenses {
+			ids = append(ids, id)
+		}
+		return ids
+	case user.EdgeExpenseSplits:
+		ids := make([]ent.Value, 0, len(m.expense_splits))
+		for id := range m.expense_splits {
+			ids = append(ids, id)
+		}
+		return ids
 	}
 	return nil
 }
 
 // RemovedEdges returns all edge names that were removed in this mutation.
 func (m *UserMutation) RemovedEdges() []string {
-	edges := make([]string, 0, 1)
+	edges := make([]string, 0, 3)
 	if m.removedledgers != nil {
 		edges = append(edges, user.EdgeLedgers)
+	}
+	if m.removedpaid_expenses != nil {
+		edges = append(edges, user.EdgePaidExpenses)
+	}
+	if m.removedexpense_splits != nil {
+		edges = append(edges, user.EdgeExpenseSplits)
 	}
 	return edges
 }
@@ -1563,15 +4890,33 @@ func (m *UserMutation) RemovedIDs(name string) []ent.Value {
 			ids = append(ids, id)
 		}
 		return ids
+	case user.EdgePaidExpenses:
+		ids := make([]ent.Value, 0, len(m.removedpaid_expenses))
+		for id := range m.removedpaid_expenses {
+			ids = append(ids, id)
+		}
+		return ids
+	case user.EdgeExpenseSplits:
+		ids := make([]ent.Value, 0, len(m.removedexpense_splits))
+		for id := range m.removedexpense_splits {
+			ids = append(ids, id)
+		}
+		return ids
 	}
 	return nil
 }
 
 // ClearedEdges returns all edge names that were cleared in this mutation.
 func (m *UserMutation) ClearedEdges() []string {
-	edges := make([]string, 0, 1)
+	edges := make([]string, 0, 3)
 	if m.clearedledgers {
 		edges = append(edges, user.EdgeLedgers)
+	}
+	if m.clearedpaid_expenses {
+		edges = append(edges, user.EdgePaidExpenses)
+	}
+	if m.clearedexpense_splits {
+		edges = append(edges, user.EdgeExpenseSplits)
 	}
 	return edges
 }
@@ -1582,6 +4927,10 @@ func (m *UserMutation) EdgeCleared(name string) bool {
 	switch name {
 	case user.EdgeLedgers:
 		return m.clearedledgers
+	case user.EdgePaidExpenses:
+		return m.clearedpaid_expenses
+	case user.EdgeExpenseSplits:
+		return m.clearedexpense_splits
 	}
 	return false
 }
@@ -1600,6 +4949,12 @@ func (m *UserMutation) ResetEdge(name string) error {
 	switch name {
 	case user.EdgeLedgers:
 		m.ResetLedgers()
+		return nil
+	case user.EdgePaidExpenses:
+		m.ResetPaidExpenses()
+		return nil
+	case user.EdgeExpenseSplits:
+		m.ResetExpenseSplits()
 		return nil
 	}
 	return fmt.Errorf("unknown User edge %s", name)

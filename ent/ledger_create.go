@@ -6,7 +6,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"micro-ledger/ent/expense"
 	"micro-ledger/ent/ledger"
+	"micro-ledger/ent/tag"
 	"micro-ledger/ent/user"
 	"time"
 
@@ -19,6 +21,34 @@ type LedgerCreate struct {
 	config
 	mutation *LedgerMutation
 	hooks    []Hook
+}
+
+// SetCreatedAt sets the "created_at" field.
+func (_c *LedgerCreate) SetCreatedAt(v time.Time) *LedgerCreate {
+	_c.mutation.SetCreatedAt(v)
+	return _c
+}
+
+// SetNillableCreatedAt sets the "created_at" field if the given value is not nil.
+func (_c *LedgerCreate) SetNillableCreatedAt(v *time.Time) *LedgerCreate {
+	if v != nil {
+		_c.SetCreatedAt(*v)
+	}
+	return _c
+}
+
+// SetUpdatedAt sets the "updated_at" field.
+func (_c *LedgerCreate) SetUpdatedAt(v time.Time) *LedgerCreate {
+	_c.mutation.SetUpdatedAt(v)
+	return _c
+}
+
+// SetNillableUpdatedAt sets the "updated_at" field if the given value is not nil.
+func (_c *LedgerCreate) SetNillableUpdatedAt(v *time.Time) *LedgerCreate {
+	if v != nil {
+		_c.SetUpdatedAt(*v)
+	}
+	return _c
 }
 
 // SetName sets the "name" field.
@@ -41,20 +71,6 @@ func (_c *LedgerCreate) SetNillableSplitMode(v *ledger.SplitMode) *LedgerCreate 
 	return _c
 }
 
-// SetCreatedAt sets the "created_at" field.
-func (_c *LedgerCreate) SetCreatedAt(v time.Time) *LedgerCreate {
-	_c.mutation.SetCreatedAt(v)
-	return _c
-}
-
-// SetNillableCreatedAt sets the "created_at" field if the given value is not nil.
-func (_c *LedgerCreate) SetNillableCreatedAt(v *time.Time) *LedgerCreate {
-	if v != nil {
-		_c.SetCreatedAt(*v)
-	}
-	return _c
-}
-
 // AddUserIDs adds the "users" edge to the User entity by IDs.
 func (_c *LedgerCreate) AddUserIDs(ids ...int) *LedgerCreate {
 	_c.mutation.AddUserIDs(ids...)
@@ -68,6 +84,36 @@ func (_c *LedgerCreate) AddUsers(v ...*User) *LedgerCreate {
 		ids[i] = v[i].ID
 	}
 	return _c.AddUserIDs(ids...)
+}
+
+// AddExpenseIDs adds the "expenses" edge to the Expense entity by IDs.
+func (_c *LedgerCreate) AddExpenseIDs(ids ...int) *LedgerCreate {
+	_c.mutation.AddExpenseIDs(ids...)
+	return _c
+}
+
+// AddExpenses adds the "expenses" edges to the Expense entity.
+func (_c *LedgerCreate) AddExpenses(v ...*Expense) *LedgerCreate {
+	ids := make([]int, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _c.AddExpenseIDs(ids...)
+}
+
+// AddTagIDs adds the "tags" edge to the Tag entity by IDs.
+func (_c *LedgerCreate) AddTagIDs(ids ...int) *LedgerCreate {
+	_c.mutation.AddTagIDs(ids...)
+	return _c
+}
+
+// AddTags adds the "tags" edges to the Tag entity.
+func (_c *LedgerCreate) AddTags(v ...*Tag) *LedgerCreate {
+	ids := make([]int, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _c.AddTagIDs(ids...)
 }
 
 // Mutation returns the LedgerMutation object of the builder.
@@ -105,18 +151,28 @@ func (_c *LedgerCreate) ExecX(ctx context.Context) {
 
 // defaults sets the default values of the builder before save.
 func (_c *LedgerCreate) defaults() {
-	if _, ok := _c.mutation.SplitMode(); !ok {
-		v := ledger.DefaultSplitMode
-		_c.mutation.SetSplitMode(v)
-	}
 	if _, ok := _c.mutation.CreatedAt(); !ok {
 		v := ledger.DefaultCreatedAt()
 		_c.mutation.SetCreatedAt(v)
+	}
+	if _, ok := _c.mutation.UpdatedAt(); !ok {
+		v := ledger.DefaultUpdatedAt()
+		_c.mutation.SetUpdatedAt(v)
+	}
+	if _, ok := _c.mutation.SplitMode(); !ok {
+		v := ledger.DefaultSplitMode
+		_c.mutation.SetSplitMode(v)
 	}
 }
 
 // check runs all checks and user-defined validators on the builder.
 func (_c *LedgerCreate) check() error {
+	if _, ok := _c.mutation.CreatedAt(); !ok {
+		return &ValidationError{Name: "created_at", err: errors.New(`ent: missing required field "Ledger.created_at"`)}
+	}
+	if _, ok := _c.mutation.UpdatedAt(); !ok {
+		return &ValidationError{Name: "updated_at", err: errors.New(`ent: missing required field "Ledger.updated_at"`)}
+	}
 	if _, ok := _c.mutation.Name(); !ok {
 		return &ValidationError{Name: "name", err: errors.New(`ent: missing required field "Ledger.name"`)}
 	}
@@ -132,9 +188,6 @@ func (_c *LedgerCreate) check() error {
 		if err := ledger.SplitModeValidator(v); err != nil {
 			return &ValidationError{Name: "split_mode", err: fmt.Errorf(`ent: validator failed for field "Ledger.split_mode": %w`, err)}
 		}
-	}
-	if _, ok := _c.mutation.CreatedAt(); !ok {
-		return &ValidationError{Name: "created_at", err: errors.New(`ent: missing required field "Ledger.created_at"`)}
 	}
 	return nil
 }
@@ -162,6 +215,14 @@ func (_c *LedgerCreate) createSpec() (*Ledger, *sqlgraph.CreateSpec) {
 		_node = &Ledger{config: _c.config}
 		_spec = sqlgraph.NewCreateSpec(ledger.Table, sqlgraph.NewFieldSpec(ledger.FieldID, field.TypeInt))
 	)
+	if value, ok := _c.mutation.CreatedAt(); ok {
+		_spec.SetField(ledger.FieldCreatedAt, field.TypeTime, value)
+		_node.CreatedAt = value
+	}
+	if value, ok := _c.mutation.UpdatedAt(); ok {
+		_spec.SetField(ledger.FieldUpdatedAt, field.TypeTime, value)
+		_node.UpdatedAt = value
+	}
 	if value, ok := _c.mutation.Name(); ok {
 		_spec.SetField(ledger.FieldName, field.TypeString, value)
 		_node.Name = value
@@ -169,10 +230,6 @@ func (_c *LedgerCreate) createSpec() (*Ledger, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.SplitMode(); ok {
 		_spec.SetField(ledger.FieldSplitMode, field.TypeEnum, value)
 		_node.SplitMode = value
-	}
-	if value, ok := _c.mutation.CreatedAt(); ok {
-		_spec.SetField(ledger.FieldCreatedAt, field.TypeTime, value)
-		_node.CreatedAt = value
 	}
 	if nodes := _c.mutation.UsersIDs(); len(nodes) > 0 {
 		edge := &sqlgraph.EdgeSpec{
@@ -192,6 +249,38 @@ func (_c *LedgerCreate) createSpec() (*Ledger, *sqlgraph.CreateSpec) {
 		createE.defaults()
 		_, specE := createE.createSpec()
 		edge.Target.Fields = specE.Fields
+		_spec.Edges = append(_spec.Edges, edge)
+	}
+	if nodes := _c.mutation.ExpensesIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   ledger.ExpensesTable,
+			Columns: []string{ledger.ExpensesColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(expense.FieldID, field.TypeInt),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges = append(_spec.Edges, edge)
+	}
+	if nodes := _c.mutation.TagsIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   ledger.TagsTable,
+			Columns: []string{ledger.TagsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(tag.FieldID, field.TypeInt),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
 		_spec.Edges = append(_spec.Edges, edge)
 	}
 	return _node, _spec

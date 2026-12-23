@@ -7,9 +7,11 @@ import (
 	"database/sql/driver"
 	"fmt"
 	"math"
+	"micro-ledger/ent/expense"
 	"micro-ledger/ent/ledger"
 	"micro-ledger/ent/membership"
 	"micro-ledger/ent/predicate"
+	"micro-ledger/ent/tag"
 	"micro-ledger/ent/user"
 
 	"entgo.io/ent"
@@ -26,6 +28,8 @@ type LedgerQuery struct {
 	inters          []Interceptor
 	predicates      []predicate.Ledger
 	withUsers       *UserQuery
+	withExpenses    *ExpenseQuery
+	withTags        *TagQuery
 	withMemberships *MembershipQuery
 	// intermediate query (i.e. traversal path).
 	sql  *sql.Selector
@@ -78,6 +82,50 @@ func (_q *LedgerQuery) QueryUsers() *UserQuery {
 			sqlgraph.From(ledger.Table, ledger.FieldID, selector),
 			sqlgraph.To(user.Table, user.FieldID),
 			sqlgraph.Edge(sqlgraph.M2M, true, ledger.UsersTable, ledger.UsersPrimaryKey...),
+		)
+		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
+		return fromU, nil
+	}
+	return query
+}
+
+// QueryExpenses chains the current query on the "expenses" edge.
+func (_q *LedgerQuery) QueryExpenses() *ExpenseQuery {
+	query := (&ExpenseClient{config: _q.config}).Query()
+	query.path = func(ctx context.Context) (fromU *sql.Selector, err error) {
+		if err := _q.prepareQuery(ctx); err != nil {
+			return nil, err
+		}
+		selector := _q.sqlQuery(ctx)
+		if err := selector.Err(); err != nil {
+			return nil, err
+		}
+		step := sqlgraph.NewStep(
+			sqlgraph.From(ledger.Table, ledger.FieldID, selector),
+			sqlgraph.To(expense.Table, expense.FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, false, ledger.ExpensesTable, ledger.ExpensesColumn),
+		)
+		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
+		return fromU, nil
+	}
+	return query
+}
+
+// QueryTags chains the current query on the "tags" edge.
+func (_q *LedgerQuery) QueryTags() *TagQuery {
+	query := (&TagClient{config: _q.config}).Query()
+	query.path = func(ctx context.Context) (fromU *sql.Selector, err error) {
+		if err := _q.prepareQuery(ctx); err != nil {
+			return nil, err
+		}
+		selector := _q.sqlQuery(ctx)
+		if err := selector.Err(); err != nil {
+			return nil, err
+		}
+		step := sqlgraph.NewStep(
+			sqlgraph.From(ledger.Table, ledger.FieldID, selector),
+			sqlgraph.To(tag.Table, tag.FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, false, ledger.TagsTable, ledger.TagsColumn),
 		)
 		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
 		return fromU, nil
@@ -300,6 +348,8 @@ func (_q *LedgerQuery) Clone() *LedgerQuery {
 		inters:          append([]Interceptor{}, _q.inters...),
 		predicates:      append([]predicate.Ledger{}, _q.predicates...),
 		withUsers:       _q.withUsers.Clone(),
+		withExpenses:    _q.withExpenses.Clone(),
+		withTags:        _q.withTags.Clone(),
 		withMemberships: _q.withMemberships.Clone(),
 		// clone intermediate query.
 		sql:  _q.sql.Clone(),
@@ -315,6 +365,28 @@ func (_q *LedgerQuery) WithUsers(opts ...func(*UserQuery)) *LedgerQuery {
 		opt(query)
 	}
 	_q.withUsers = query
+	return _q
+}
+
+// WithExpenses tells the query-builder to eager-load the nodes that are connected to
+// the "expenses" edge. The optional arguments are used to configure the query builder of the edge.
+func (_q *LedgerQuery) WithExpenses(opts ...func(*ExpenseQuery)) *LedgerQuery {
+	query := (&ExpenseClient{config: _q.config}).Query()
+	for _, opt := range opts {
+		opt(query)
+	}
+	_q.withExpenses = query
+	return _q
+}
+
+// WithTags tells the query-builder to eager-load the nodes that are connected to
+// the "tags" edge. The optional arguments are used to configure the query builder of the edge.
+func (_q *LedgerQuery) WithTags(opts ...func(*TagQuery)) *LedgerQuery {
+	query := (&TagClient{config: _q.config}).Query()
+	for _, opt := range opts {
+		opt(query)
+	}
+	_q.withTags = query
 	return _q
 }
 
@@ -335,12 +407,12 @@ func (_q *LedgerQuery) WithMemberships(opts ...func(*MembershipQuery)) *LedgerQu
 // Example:
 //
 //	var v []struct {
-//		Name string `json:"name,omitempty"`
+//		CreatedAt time.Time `json:"created_at,omitempty"`
 //		Count int `json:"count,omitempty"`
 //	}
 //
 //	client.Ledger.Query().
-//		GroupBy(ledger.FieldName).
+//		GroupBy(ledger.FieldCreatedAt).
 //		Aggregate(ent.Count()).
 //		Scan(ctx, &v)
 func (_q *LedgerQuery) GroupBy(field string, fields ...string) *LedgerGroupBy {
@@ -358,11 +430,11 @@ func (_q *LedgerQuery) GroupBy(field string, fields ...string) *LedgerGroupBy {
 // Example:
 //
 //	var v []struct {
-//		Name string `json:"name,omitempty"`
+//		CreatedAt time.Time `json:"created_at,omitempty"`
 //	}
 //
 //	client.Ledger.Query().
-//		Select(ledger.FieldName).
+//		Select(ledger.FieldCreatedAt).
 //		Scan(ctx, &v)
 func (_q *LedgerQuery) Select(fields ...string) *LedgerSelect {
 	_q.ctx.Fields = append(_q.ctx.Fields, fields...)
@@ -407,8 +479,10 @@ func (_q *LedgerQuery) sqlAll(ctx context.Context, hooks ...queryHook) ([]*Ledge
 	var (
 		nodes       = []*Ledger{}
 		_spec       = _q.querySpec()
-		loadedTypes = [2]bool{
+		loadedTypes = [4]bool{
 			_q.withUsers != nil,
+			_q.withExpenses != nil,
+			_q.withTags != nil,
 			_q.withMemberships != nil,
 		}
 	)
@@ -434,6 +508,20 @@ func (_q *LedgerQuery) sqlAll(ctx context.Context, hooks ...queryHook) ([]*Ledge
 		if err := _q.loadUsers(ctx, query, nodes,
 			func(n *Ledger) { n.Edges.Users = []*User{} },
 			func(n *Ledger, e *User) { n.Edges.Users = append(n.Edges.Users, e) }); err != nil {
+			return nil, err
+		}
+	}
+	if query := _q.withExpenses; query != nil {
+		if err := _q.loadExpenses(ctx, query, nodes,
+			func(n *Ledger) { n.Edges.Expenses = []*Expense{} },
+			func(n *Ledger, e *Expense) { n.Edges.Expenses = append(n.Edges.Expenses, e) }); err != nil {
+			return nil, err
+		}
+	}
+	if query := _q.withTags; query != nil {
+		if err := _q.loadTags(ctx, query, nodes,
+			func(n *Ledger) { n.Edges.Tags = []*Tag{} },
+			func(n *Ledger, e *Tag) { n.Edges.Tags = append(n.Edges.Tags, e) }); err != nil {
 			return nil, err
 		}
 	}
@@ -505,6 +593,68 @@ func (_q *LedgerQuery) loadUsers(ctx context.Context, query *UserQuery, nodes []
 		for kn := range nodes {
 			assign(kn, n)
 		}
+	}
+	return nil
+}
+func (_q *LedgerQuery) loadExpenses(ctx context.Context, query *ExpenseQuery, nodes []*Ledger, init func(*Ledger), assign func(*Ledger, *Expense)) error {
+	fks := make([]driver.Value, 0, len(nodes))
+	nodeids := make(map[int]*Ledger)
+	for i := range nodes {
+		fks = append(fks, nodes[i].ID)
+		nodeids[nodes[i].ID] = nodes[i]
+		if init != nil {
+			init(nodes[i])
+		}
+	}
+	query.withFKs = true
+	query.Where(predicate.Expense(func(s *sql.Selector) {
+		s.Where(sql.InValues(s.C(ledger.ExpensesColumn), fks...))
+	}))
+	neighbors, err := query.All(ctx)
+	if err != nil {
+		return err
+	}
+	for _, n := range neighbors {
+		fk := n.ledger_expenses
+		if fk == nil {
+			return fmt.Errorf(`foreign-key "ledger_expenses" is nil for node %v`, n.ID)
+		}
+		node, ok := nodeids[*fk]
+		if !ok {
+			return fmt.Errorf(`unexpected referenced foreign-key "ledger_expenses" returned %v for node %v`, *fk, n.ID)
+		}
+		assign(node, n)
+	}
+	return nil
+}
+func (_q *LedgerQuery) loadTags(ctx context.Context, query *TagQuery, nodes []*Ledger, init func(*Ledger), assign func(*Ledger, *Tag)) error {
+	fks := make([]driver.Value, 0, len(nodes))
+	nodeids := make(map[int]*Ledger)
+	for i := range nodes {
+		fks = append(fks, nodes[i].ID)
+		nodeids[nodes[i].ID] = nodes[i]
+		if init != nil {
+			init(nodes[i])
+		}
+	}
+	query.withFKs = true
+	query.Where(predicate.Tag(func(s *sql.Selector) {
+		s.Where(sql.InValues(s.C(ledger.TagsColumn), fks...))
+	}))
+	neighbors, err := query.All(ctx)
+	if err != nil {
+		return err
+	}
+	for _, n := range neighbors {
+		fk := n.ledger_tags
+		if fk == nil {
+			return fmt.Errorf(`foreign-key "ledger_tags" is nil for node %v`, n.ID)
+		}
+		node, ok := nodeids[*fk]
+		if !ok {
+			return fmt.Errorf(`unexpected referenced foreign-key "ledger_tags" returned %v for node %v`, *fk, n.ID)
+		}
+		assign(node, n)
 	}
 	return nil
 }

@@ -8,6 +8,42 @@ import (
 	"micro-ledger/ent"
 )
 
+// The ExpenseFunc type is an adapter to allow the use of ordinary
+// function as Expense mutator.
+type ExpenseFunc func(context.Context, *ent.ExpenseMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f ExpenseFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.ExpenseMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.ExpenseMutation", m)
+}
+
+// The ExpenseItemFunc type is an adapter to allow the use of ordinary
+// function as ExpenseItem mutator.
+type ExpenseItemFunc func(context.Context, *ent.ExpenseItemMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f ExpenseItemFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.ExpenseItemMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.ExpenseItemMutation", m)
+}
+
+// The ExpenseSplitFunc type is an adapter to allow the use of ordinary
+// function as ExpenseSplit mutator.
+type ExpenseSplitFunc func(context.Context, *ent.ExpenseSplitMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f ExpenseSplitFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.ExpenseSplitMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.ExpenseSplitMutation", m)
+}
+
 // The LedgerFunc type is an adapter to allow the use of ordinary
 // function as Ledger mutator.
 type LedgerFunc func(context.Context, *ent.LedgerMutation) (ent.Value, error)
@@ -30,6 +66,18 @@ func (f MembershipFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, 
 		return f(ctx, mv)
 	}
 	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.MembershipMutation", m)
+}
+
+// The TagFunc type is an adapter to allow the use of ordinary
+// function as Tag mutator.
+type TagFunc func(context.Context, *ent.TagMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f TagFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.TagMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.TagMutation", m)
 }
 
 // The UserFunc type is an adapter to allow the use of ordinary

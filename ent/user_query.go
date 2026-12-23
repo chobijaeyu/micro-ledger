@@ -7,6 +7,8 @@ import (
 	"database/sql/driver"
 	"fmt"
 	"math"
+	"micro-ledger/ent/expense"
+	"micro-ledger/ent/expensesplit"
 	"micro-ledger/ent/ledger"
 	"micro-ledger/ent/membership"
 	"micro-ledger/ent/predicate"
@@ -21,12 +23,14 @@ import (
 // UserQuery is the builder for querying User entities.
 type UserQuery struct {
 	config
-	ctx             *QueryContext
-	order           []user.OrderOption
-	inters          []Interceptor
-	predicates      []predicate.User
-	withLedgers     *LedgerQuery
-	withMemberships *MembershipQuery
+	ctx               *QueryContext
+	order             []user.OrderOption
+	inters            []Interceptor
+	predicates        []predicate.User
+	withLedgers       *LedgerQuery
+	withPaidExpenses  *ExpenseQuery
+	withExpenseSplits *ExpenseSplitQuery
+	withMemberships   *MembershipQuery
 	// intermediate query (i.e. traversal path).
 	sql  *sql.Selector
 	path func(context.Context) (*sql.Selector, error)
@@ -78,6 +82,50 @@ func (_q *UserQuery) QueryLedgers() *LedgerQuery {
 			sqlgraph.From(user.Table, user.FieldID, selector),
 			sqlgraph.To(ledger.Table, ledger.FieldID),
 			sqlgraph.Edge(sqlgraph.M2M, false, user.LedgersTable, user.LedgersPrimaryKey...),
+		)
+		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
+		return fromU, nil
+	}
+	return query
+}
+
+// QueryPaidExpenses chains the current query on the "paid_expenses" edge.
+func (_q *UserQuery) QueryPaidExpenses() *ExpenseQuery {
+	query := (&ExpenseClient{config: _q.config}).Query()
+	query.path = func(ctx context.Context) (fromU *sql.Selector, err error) {
+		if err := _q.prepareQuery(ctx); err != nil {
+			return nil, err
+		}
+		selector := _q.sqlQuery(ctx)
+		if err := selector.Err(); err != nil {
+			return nil, err
+		}
+		step := sqlgraph.NewStep(
+			sqlgraph.From(user.Table, user.FieldID, selector),
+			sqlgraph.To(expense.Table, expense.FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, true, user.PaidExpensesTable, user.PaidExpensesColumn),
+		)
+		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
+		return fromU, nil
+	}
+	return query
+}
+
+// QueryExpenseSplits chains the current query on the "expense_splits" edge.
+func (_q *UserQuery) QueryExpenseSplits() *ExpenseSplitQuery {
+	query := (&ExpenseSplitClient{config: _q.config}).Query()
+	query.path = func(ctx context.Context) (fromU *sql.Selector, err error) {
+		if err := _q.prepareQuery(ctx); err != nil {
+			return nil, err
+		}
+		selector := _q.sqlQuery(ctx)
+		if err := selector.Err(); err != nil {
+			return nil, err
+		}
+		step := sqlgraph.NewStep(
+			sqlgraph.From(user.Table, user.FieldID, selector),
+			sqlgraph.To(expensesplit.Table, expensesplit.FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, true, user.ExpenseSplitsTable, user.ExpenseSplitsColumn),
 		)
 		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
 		return fromU, nil
@@ -294,13 +342,15 @@ func (_q *UserQuery) Clone() *UserQuery {
 		return nil
 	}
 	return &UserQuery{
-		config:          _q.config,
-		ctx:             _q.ctx.Clone(),
-		order:           append([]user.OrderOption{}, _q.order...),
-		inters:          append([]Interceptor{}, _q.inters...),
-		predicates:      append([]predicate.User{}, _q.predicates...),
-		withLedgers:     _q.withLedgers.Clone(),
-		withMemberships: _q.withMemberships.Clone(),
+		config:            _q.config,
+		ctx:               _q.ctx.Clone(),
+		order:             append([]user.OrderOption{}, _q.order...),
+		inters:            append([]Interceptor{}, _q.inters...),
+		predicates:        append([]predicate.User{}, _q.predicates...),
+		withLedgers:       _q.withLedgers.Clone(),
+		withPaidExpenses:  _q.withPaidExpenses.Clone(),
+		withExpenseSplits: _q.withExpenseSplits.Clone(),
+		withMemberships:   _q.withMemberships.Clone(),
 		// clone intermediate query.
 		sql:  _q.sql.Clone(),
 		path: _q.path,
@@ -315,6 +365,28 @@ func (_q *UserQuery) WithLedgers(opts ...func(*LedgerQuery)) *UserQuery {
 		opt(query)
 	}
 	_q.withLedgers = query
+	return _q
+}
+
+// WithPaidExpenses tells the query-builder to eager-load the nodes that are connected to
+// the "paid_expenses" edge. The optional arguments are used to configure the query builder of the edge.
+func (_q *UserQuery) WithPaidExpenses(opts ...func(*ExpenseQuery)) *UserQuery {
+	query := (&ExpenseClient{config: _q.config}).Query()
+	for _, opt := range opts {
+		opt(query)
+	}
+	_q.withPaidExpenses = query
+	return _q
+}
+
+// WithExpenseSplits tells the query-builder to eager-load the nodes that are connected to
+// the "expense_splits" edge. The optional arguments are used to configure the query builder of the edge.
+func (_q *UserQuery) WithExpenseSplits(opts ...func(*ExpenseSplitQuery)) *UserQuery {
+	query := (&ExpenseSplitClient{config: _q.config}).Query()
+	for _, opt := range opts {
+		opt(query)
+	}
+	_q.withExpenseSplits = query
 	return _q
 }
 
@@ -335,12 +407,12 @@ func (_q *UserQuery) WithMemberships(opts ...func(*MembershipQuery)) *UserQuery 
 // Example:
 //
 //	var v []struct {
-//		Name string `json:"name,omitempty"`
+//		CreatedAt time.Time `json:"created_at,omitempty"`
 //		Count int `json:"count,omitempty"`
 //	}
 //
 //	client.User.Query().
-//		GroupBy(user.FieldName).
+//		GroupBy(user.FieldCreatedAt).
 //		Aggregate(ent.Count()).
 //		Scan(ctx, &v)
 func (_q *UserQuery) GroupBy(field string, fields ...string) *UserGroupBy {
@@ -358,11 +430,11 @@ func (_q *UserQuery) GroupBy(field string, fields ...string) *UserGroupBy {
 // Example:
 //
 //	var v []struct {
-//		Name string `json:"name,omitempty"`
+//		CreatedAt time.Time `json:"created_at,omitempty"`
 //	}
 //
 //	client.User.Query().
-//		Select(user.FieldName).
+//		Select(user.FieldCreatedAt).
 //		Scan(ctx, &v)
 func (_q *UserQuery) Select(fields ...string) *UserSelect {
 	_q.ctx.Fields = append(_q.ctx.Fields, fields...)
@@ -407,8 +479,10 @@ func (_q *UserQuery) sqlAll(ctx context.Context, hooks ...queryHook) ([]*User, e
 	var (
 		nodes       = []*User{}
 		_spec       = _q.querySpec()
-		loadedTypes = [2]bool{
+		loadedTypes = [4]bool{
 			_q.withLedgers != nil,
+			_q.withPaidExpenses != nil,
+			_q.withExpenseSplits != nil,
 			_q.withMemberships != nil,
 		}
 	)
@@ -434,6 +508,20 @@ func (_q *UserQuery) sqlAll(ctx context.Context, hooks ...queryHook) ([]*User, e
 		if err := _q.loadLedgers(ctx, query, nodes,
 			func(n *User) { n.Edges.Ledgers = []*Ledger{} },
 			func(n *User, e *Ledger) { n.Edges.Ledgers = append(n.Edges.Ledgers, e) }); err != nil {
+			return nil, err
+		}
+	}
+	if query := _q.withPaidExpenses; query != nil {
+		if err := _q.loadPaidExpenses(ctx, query, nodes,
+			func(n *User) { n.Edges.PaidExpenses = []*Expense{} },
+			func(n *User, e *Expense) { n.Edges.PaidExpenses = append(n.Edges.PaidExpenses, e) }); err != nil {
+			return nil, err
+		}
+	}
+	if query := _q.withExpenseSplits; query != nil {
+		if err := _q.loadExpenseSplits(ctx, query, nodes,
+			func(n *User) { n.Edges.ExpenseSplits = []*ExpenseSplit{} },
+			func(n *User, e *ExpenseSplit) { n.Edges.ExpenseSplits = append(n.Edges.ExpenseSplits, e) }); err != nil {
 			return nil, err
 		}
 	}
@@ -505,6 +593,68 @@ func (_q *UserQuery) loadLedgers(ctx context.Context, query *LedgerQuery, nodes 
 		for kn := range nodes {
 			assign(kn, n)
 		}
+	}
+	return nil
+}
+func (_q *UserQuery) loadPaidExpenses(ctx context.Context, query *ExpenseQuery, nodes []*User, init func(*User), assign func(*User, *Expense)) error {
+	fks := make([]driver.Value, 0, len(nodes))
+	nodeids := make(map[int]*User)
+	for i := range nodes {
+		fks = append(fks, nodes[i].ID)
+		nodeids[nodes[i].ID] = nodes[i]
+		if init != nil {
+			init(nodes[i])
+		}
+	}
+	query.withFKs = true
+	query.Where(predicate.Expense(func(s *sql.Selector) {
+		s.Where(sql.InValues(s.C(user.PaidExpensesColumn), fks...))
+	}))
+	neighbors, err := query.All(ctx)
+	if err != nil {
+		return err
+	}
+	for _, n := range neighbors {
+		fk := n.expense_payer
+		if fk == nil {
+			return fmt.Errorf(`foreign-key "expense_payer" is nil for node %v`, n.ID)
+		}
+		node, ok := nodeids[*fk]
+		if !ok {
+			return fmt.Errorf(`unexpected referenced foreign-key "expense_payer" returned %v for node %v`, *fk, n.ID)
+		}
+		assign(node, n)
+	}
+	return nil
+}
+func (_q *UserQuery) loadExpenseSplits(ctx context.Context, query *ExpenseSplitQuery, nodes []*User, init func(*User), assign func(*User, *ExpenseSplit)) error {
+	fks := make([]driver.Value, 0, len(nodes))
+	nodeids := make(map[int]*User)
+	for i := range nodes {
+		fks = append(fks, nodes[i].ID)
+		nodeids[nodes[i].ID] = nodes[i]
+		if init != nil {
+			init(nodes[i])
+		}
+	}
+	query.withFKs = true
+	query.Where(predicate.ExpenseSplit(func(s *sql.Selector) {
+		s.Where(sql.InValues(s.C(user.ExpenseSplitsColumn), fks...))
+	}))
+	neighbors, err := query.All(ctx)
+	if err != nil {
+		return err
+	}
+	for _, n := range neighbors {
+		fk := n.expense_split_debtor
+		if fk == nil {
+			return fmt.Errorf(`foreign-key "expense_split_debtor" is nil for node %v`, n.ID)
+		}
+		node, ok := nodeids[*fk]
+		if !ok {
+			return fmt.Errorf(`unexpected referenced foreign-key "expense_split_debtor" returned %v for node %v`, *fk, n.ID)
+		}
+		assign(node, n)
 	}
 	return nil
 }

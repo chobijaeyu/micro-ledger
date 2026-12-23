@@ -12,10 +12,18 @@ import (
 // Tx is a transactional client that is created by calling Client.Tx().
 type Tx struct {
 	config
+	// Expense is the client for interacting with the Expense builders.
+	Expense *ExpenseClient
+	// ExpenseItem is the client for interacting with the ExpenseItem builders.
+	ExpenseItem *ExpenseItemClient
+	// ExpenseSplit is the client for interacting with the ExpenseSplit builders.
+	ExpenseSplit *ExpenseSplitClient
 	// Ledger is the client for interacting with the Ledger builders.
 	Ledger *LedgerClient
 	// Membership is the client for interacting with the Membership builders.
 	Membership *MembershipClient
+	// Tag is the client for interacting with the Tag builders.
+	Tag *TagClient
 	// User is the client for interacting with the User builders.
 	User *UserClient
 
@@ -149,8 +157,12 @@ func (tx *Tx) Client() *Client {
 }
 
 func (tx *Tx) init() {
+	tx.Expense = NewExpenseClient(tx.config)
+	tx.ExpenseItem = NewExpenseItemClient(tx.config)
+	tx.ExpenseSplit = NewExpenseSplitClient(tx.config)
 	tx.Ledger = NewLedgerClient(tx.config)
 	tx.Membership = NewMembershipClient(tx.config)
+	tx.Tag = NewTagClient(tx.config)
 	tx.User = NewUserClient(tx.config)
 }
 
@@ -161,7 +173,7 @@ func (tx *Tx) init() {
 // of them in order to commit or rollback the transaction.
 //
 // If a closed transaction is embedded in one of the generated entities, and the entity
-// applies a query, for example: Ledger.QueryXXX(), the query will be executed
+// applies a query, for example: Expense.QueryXXX(), the query will be executed
 // through the driver which created this transaction.
 //
 // Note that txDriver is not goroutine safe.

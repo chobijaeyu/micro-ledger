@@ -22,6 +22,34 @@ type MembershipCreate struct {
 	hooks    []Hook
 }
 
+// SetCreatedAt sets the "created_at" field.
+func (_c *MembershipCreate) SetCreatedAt(v time.Time) *MembershipCreate {
+	_c.mutation.SetCreatedAt(v)
+	return _c
+}
+
+// SetNillableCreatedAt sets the "created_at" field if the given value is not nil.
+func (_c *MembershipCreate) SetNillableCreatedAt(v *time.Time) *MembershipCreate {
+	if v != nil {
+		_c.SetCreatedAt(*v)
+	}
+	return _c
+}
+
+// SetUpdatedAt sets the "updated_at" field.
+func (_c *MembershipCreate) SetUpdatedAt(v time.Time) *MembershipCreate {
+	_c.mutation.SetUpdatedAt(v)
+	return _c
+}
+
+// SetNillableUpdatedAt sets the "updated_at" field if the given value is not nil.
+func (_c *MembershipCreate) SetNillableUpdatedAt(v *time.Time) *MembershipCreate {
+	if v != nil {
+		_c.SetUpdatedAt(*v)
+	}
+	return _c
+}
+
 // SetUserID sets the "user_id" field.
 func (_c *MembershipCreate) SetUserID(v int) *MembershipCreate {
 	_c.mutation.SetUserID(v)
@@ -58,20 +86,6 @@ func (_c *MembershipCreate) SetBalanceCents(v int64) *MembershipCreate {
 func (_c *MembershipCreate) SetNillableBalanceCents(v *int64) *MembershipCreate {
 	if v != nil {
 		_c.SetBalanceCents(*v)
-	}
-	return _c
-}
-
-// SetJoinedAt sets the "joined_at" field.
-func (_c *MembershipCreate) SetJoinedAt(v time.Time) *MembershipCreate {
-	_c.mutation.SetJoinedAt(v)
-	return _c
-}
-
-// SetNillableJoinedAt sets the "joined_at" field if the given value is not nil.
-func (_c *MembershipCreate) SetNillableJoinedAt(v *time.Time) *MembershipCreate {
-	if v != nil {
-		_c.SetJoinedAt(*v)
 	}
 	return _c
 }
@@ -121,6 +135,14 @@ func (_c *MembershipCreate) ExecX(ctx context.Context) {
 
 // defaults sets the default values of the builder before save.
 func (_c *MembershipCreate) defaults() {
+	if _, ok := _c.mutation.CreatedAt(); !ok {
+		v := membership.DefaultCreatedAt()
+		_c.mutation.SetCreatedAt(v)
+	}
+	if _, ok := _c.mutation.UpdatedAt(); !ok {
+		v := membership.DefaultUpdatedAt()
+		_c.mutation.SetUpdatedAt(v)
+	}
 	if _, ok := _c.mutation.Role(); !ok {
 		v := membership.DefaultRole
 		_c.mutation.SetRole(v)
@@ -129,14 +151,16 @@ func (_c *MembershipCreate) defaults() {
 		v := membership.DefaultBalanceCents
 		_c.mutation.SetBalanceCents(v)
 	}
-	if _, ok := _c.mutation.JoinedAt(); !ok {
-		v := membership.DefaultJoinedAt()
-		_c.mutation.SetJoinedAt(v)
-	}
 }
 
 // check runs all checks and user-defined validators on the builder.
 func (_c *MembershipCreate) check() error {
+	if _, ok := _c.mutation.CreatedAt(); !ok {
+		return &ValidationError{Name: "created_at", err: errors.New(`ent: missing required field "Membership.created_at"`)}
+	}
+	if _, ok := _c.mutation.UpdatedAt(); !ok {
+		return &ValidationError{Name: "updated_at", err: errors.New(`ent: missing required field "Membership.updated_at"`)}
+	}
 	if _, ok := _c.mutation.UserID(); !ok {
 		return &ValidationError{Name: "user_id", err: errors.New(`ent: missing required field "Membership.user_id"`)}
 	}
@@ -153,9 +177,6 @@ func (_c *MembershipCreate) check() error {
 	}
 	if _, ok := _c.mutation.BalanceCents(); !ok {
 		return &ValidationError{Name: "balance_cents", err: errors.New(`ent: missing required field "Membership.balance_cents"`)}
-	}
-	if _, ok := _c.mutation.JoinedAt(); !ok {
-		return &ValidationError{Name: "joined_at", err: errors.New(`ent: missing required field "Membership.joined_at"`)}
 	}
 	if len(_c.mutation.UserIDs()) == 0 {
 		return &ValidationError{Name: "user", err: errors.New(`ent: missing required edge "Membership.user"`)}
@@ -185,6 +206,14 @@ func (_c *MembershipCreate) createSpec() (*Membership, *sqlgraph.CreateSpec) {
 		_node = &Membership{config: _c.config}
 		_spec = sqlgraph.NewCreateSpec(membership.Table, nil)
 	)
+	if value, ok := _c.mutation.CreatedAt(); ok {
+		_spec.SetField(membership.FieldCreatedAt, field.TypeTime, value)
+		_node.CreatedAt = value
+	}
+	if value, ok := _c.mutation.UpdatedAt(); ok {
+		_spec.SetField(membership.FieldUpdatedAt, field.TypeTime, value)
+		_node.UpdatedAt = value
+	}
 	if value, ok := _c.mutation.Role(); ok {
 		_spec.SetField(membership.FieldRole, field.TypeEnum, value)
 		_node.Role = value
@@ -192,10 +221,6 @@ func (_c *MembershipCreate) createSpec() (*Membership, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.BalanceCents(); ok {
 		_spec.SetField(membership.FieldBalanceCents, field.TypeInt64, value)
 		_node.BalanceCents = value
-	}
-	if value, ok := _c.mutation.JoinedAt(); ok {
-		_spec.SetField(membership.FieldJoinedAt, field.TypeTime, value)
-		_node.JoinedAt = value
 	}
 	if nodes := _c.mutation.UserIDs(); len(nodes) > 0 {
 		edge := &sqlgraph.EdgeSpec{

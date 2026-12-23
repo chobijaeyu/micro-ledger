@@ -8,12 +8,103 @@ import (
 )
 
 var (
+	// ExpensesColumns holds the columns for the "expenses" table.
+	ExpensesColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeInt, Increment: true},
+		{Name: "created_at", Type: field.TypeTime},
+		{Name: "updated_at", Type: field.TypeTime},
+		{Name: "title", Type: field.TypeString},
+		{Name: "total_cents", Type: field.TypeInt64},
+		{Name: "split_mode", Type: field.TypeEnum, Enums: []string{"pool_equal", "itemized"}},
+		{Name: "expense_payer", Type: field.TypeInt},
+		{Name: "ledger_expenses", Type: field.TypeInt},
+	}
+	// ExpensesTable holds the schema information for the "expenses" table.
+	ExpensesTable = &schema.Table{
+		Name:       "expenses",
+		Columns:    ExpensesColumns,
+		PrimaryKey: []*schema.Column{ExpensesColumns[0]},
+		ForeignKeys: []*schema.ForeignKey{
+			{
+				Symbol:     "expenses_users_payer",
+				Columns:    []*schema.Column{ExpensesColumns[6]},
+				RefColumns: []*schema.Column{UsersColumns[0]},
+				OnDelete:   schema.NoAction,
+			},
+			{
+				Symbol:     "expenses_ledgers_expenses",
+				Columns:    []*schema.Column{ExpensesColumns[7]},
+				RefColumns: []*schema.Column{LedgersColumns[0]},
+				OnDelete:   schema.NoAction,
+			},
+		},
+	}
+	// ExpenseItemsColumns holds the columns for the "expense_items" table.
+	ExpenseItemsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeInt, Increment: true},
+		{Name: "created_at", Type: field.TypeTime},
+		{Name: "updated_at", Type: field.TypeTime},
+		{Name: "name", Type: field.TypeString},
+		{Name: "amount_cents", Type: field.TypeInt64},
+		{Name: "expense_items", Type: field.TypeInt},
+	}
+	// ExpenseItemsTable holds the schema information for the "expense_items" table.
+	ExpenseItemsTable = &schema.Table{
+		Name:       "expense_items",
+		Columns:    ExpenseItemsColumns,
+		PrimaryKey: []*schema.Column{ExpenseItemsColumns[0]},
+		ForeignKeys: []*schema.ForeignKey{
+			{
+				Symbol:     "expense_items_expenses_items",
+				Columns:    []*schema.Column{ExpenseItemsColumns[5]},
+				RefColumns: []*schema.Column{ExpensesColumns[0]},
+				OnDelete:   schema.NoAction,
+			},
+		},
+	}
+	// ExpenseSplitsColumns holds the columns for the "expense_splits" table.
+	ExpenseSplitsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeInt, Increment: true},
+		{Name: "created_at", Type: field.TypeTime},
+		{Name: "updated_at", Type: field.TypeTime},
+		{Name: "share_cents", Type: field.TypeInt64},
+		{Name: "expense_splits", Type: field.TypeInt},
+		{Name: "expense_item_splits", Type: field.TypeInt, Nullable: true},
+		{Name: "expense_split_debtor", Type: field.TypeInt},
+	}
+	// ExpenseSplitsTable holds the schema information for the "expense_splits" table.
+	ExpenseSplitsTable = &schema.Table{
+		Name:       "expense_splits",
+		Columns:    ExpenseSplitsColumns,
+		PrimaryKey: []*schema.Column{ExpenseSplitsColumns[0]},
+		ForeignKeys: []*schema.ForeignKey{
+			{
+				Symbol:     "expense_splits_expenses_splits",
+				Columns:    []*schema.Column{ExpenseSplitsColumns[4]},
+				RefColumns: []*schema.Column{ExpensesColumns[0]},
+				OnDelete:   schema.NoAction,
+			},
+			{
+				Symbol:     "expense_splits_expense_items_splits",
+				Columns:    []*schema.Column{ExpenseSplitsColumns[5]},
+				RefColumns: []*schema.Column{ExpenseItemsColumns[0]},
+				OnDelete:   schema.SetNull,
+			},
+			{
+				Symbol:     "expense_splits_users_debtor",
+				Columns:    []*schema.Column{ExpenseSplitsColumns[6]},
+				RefColumns: []*schema.Column{UsersColumns[0]},
+				OnDelete:   schema.NoAction,
+			},
+		},
+	}
 	// LedgersColumns holds the columns for the "ledgers" table.
 	LedgersColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeInt, Increment: true},
+		{Name: "created_at", Type: field.TypeTime},
+		{Name: "updated_at", Type: field.TypeTime},
 		{Name: "name", Type: field.TypeString},
 		{Name: "split_mode", Type: field.TypeEnum, Enums: []string{"pool_equal", "itemized"}, Default: "pool_equal"},
-		{Name: "created_at", Type: field.TypeTime},
 	}
 	// LedgersTable holds the schema information for the "ledgers" table.
 	LedgersTable = &schema.Table{
@@ -23,9 +114,10 @@ var (
 	}
 	// MembershipsColumns holds the columns for the "memberships" table.
 	MembershipsColumns = []*schema.Column{
+		{Name: "created_at", Type: field.TypeTime},
+		{Name: "updated_at", Type: field.TypeTime},
 		{Name: "role", Type: field.TypeEnum, Enums: []string{"owner", "member"}, Default: "member"},
 		{Name: "balance_cents", Type: field.TypeInt64, Default: 0},
-		{Name: "joined_at", Type: field.TypeTime},
 		{Name: "user_id", Type: field.TypeInt},
 		{Name: "ledger_id", Type: field.TypeInt},
 	}
@@ -33,28 +125,58 @@ var (
 	MembershipsTable = &schema.Table{
 		Name:       "memberships",
 		Columns:    MembershipsColumns,
-		PrimaryKey: []*schema.Column{MembershipsColumns[3], MembershipsColumns[4]},
+		PrimaryKey: []*schema.Column{MembershipsColumns[4], MembershipsColumns[5]},
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "memberships_users_user",
-				Columns:    []*schema.Column{MembershipsColumns[3]},
+				Columns:    []*schema.Column{MembershipsColumns[4]},
 				RefColumns: []*schema.Column{UsersColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
 			{
 				Symbol:     "memberships_ledgers_ledger",
-				Columns:    []*schema.Column{MembershipsColumns[4]},
+				Columns:    []*schema.Column{MembershipsColumns[5]},
 				RefColumns: []*schema.Column{LedgersColumns[0]},
 				OnDelete:   schema.NoAction,
+			},
+		},
+	}
+	// TagsColumns holds the columns for the "tags" table.
+	TagsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeInt, Increment: true},
+		{Name: "created_at", Type: field.TypeTime},
+		{Name: "updated_at", Type: field.TypeTime},
+		{Name: "name", Type: field.TypeString},
+		{Name: "ledger_tags", Type: field.TypeInt},
+	}
+	// TagsTable holds the schema information for the "tags" table.
+	TagsTable = &schema.Table{
+		Name:       "tags",
+		Columns:    TagsColumns,
+		PrimaryKey: []*schema.Column{TagsColumns[0]},
+		ForeignKeys: []*schema.ForeignKey{
+			{
+				Symbol:     "tags_ledgers_tags",
+				Columns:    []*schema.Column{TagsColumns[4]},
+				RefColumns: []*schema.Column{LedgersColumns[0]},
+				OnDelete:   schema.NoAction,
+			},
+		},
+		Indexes: []*schema.Index{
+			{
+				Name:    "tag_name_ledger_tags",
+				Unique:  true,
+				Columns: []*schema.Column{TagsColumns[3], TagsColumns[4]},
 			},
 		},
 	}
 	// UsersColumns holds the columns for the "users" table.
 	UsersColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeInt, Increment: true},
+		{Name: "created_at", Type: field.TypeTime},
+		{Name: "updated_at", Type: field.TypeTime},
 		{Name: "name", Type: field.TypeString},
 		{Name: "email", Type: field.TypeString, Unique: true},
-		{Name: "created_at", Type: field.TypeTime},
 	}
 	// UsersTable holds the schema information for the "users" table.
 	UsersTable = &schema.Table{
@@ -62,15 +184,54 @@ var (
 		Columns:    UsersColumns,
 		PrimaryKey: []*schema.Column{UsersColumns[0]},
 	}
+	// ExpenseTagsColumns holds the columns for the "expense_tags" table.
+	ExpenseTagsColumns = []*schema.Column{
+		{Name: "expense_id", Type: field.TypeInt},
+		{Name: "tag_id", Type: field.TypeInt},
+	}
+	// ExpenseTagsTable holds the schema information for the "expense_tags" table.
+	ExpenseTagsTable = &schema.Table{
+		Name:       "expense_tags",
+		Columns:    ExpenseTagsColumns,
+		PrimaryKey: []*schema.Column{ExpenseTagsColumns[0], ExpenseTagsColumns[1]},
+		ForeignKeys: []*schema.ForeignKey{
+			{
+				Symbol:     "expense_tags_expense_id",
+				Columns:    []*schema.Column{ExpenseTagsColumns[0]},
+				RefColumns: []*schema.Column{ExpensesColumns[0]},
+				OnDelete:   schema.Cascade,
+			},
+			{
+				Symbol:     "expense_tags_tag_id",
+				Columns:    []*schema.Column{ExpenseTagsColumns[1]},
+				RefColumns: []*schema.Column{TagsColumns[0]},
+				OnDelete:   schema.Cascade,
+			},
+		},
+	}
 	// Tables holds all the tables in the schema.
 	Tables = []*schema.Table{
+		ExpensesTable,
+		ExpenseItemsTable,
+		ExpenseSplitsTable,
 		LedgersTable,
 		MembershipsTable,
+		TagsTable,
 		UsersTable,
+		ExpenseTagsTable,
 	}
 )
 
 func init() {
+	ExpensesTable.ForeignKeys[0].RefTable = UsersTable
+	ExpensesTable.ForeignKeys[1].RefTable = LedgersTable
+	ExpenseItemsTable.ForeignKeys[0].RefTable = ExpensesTable
+	ExpenseSplitsTable.ForeignKeys[0].RefTable = ExpensesTable
+	ExpenseSplitsTable.ForeignKeys[1].RefTable = ExpenseItemsTable
+	ExpenseSplitsTable.ForeignKeys[2].RefTable = UsersTable
 	MembershipsTable.ForeignKeys[0].RefTable = UsersTable
 	MembershipsTable.ForeignKeys[1].RefTable = LedgersTable
+	TagsTable.ForeignKeys[0].RefTable = LedgersTable
+	ExpenseTagsTable.ForeignKeys[0].RefTable = ExpensesTable
+	ExpenseTagsTable.ForeignKeys[1].RefTable = TagsTable
 }

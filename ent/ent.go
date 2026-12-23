@@ -6,8 +6,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"micro-ledger/ent/expense"
+	"micro-ledger/ent/expenseitem"
+	"micro-ledger/ent/expensesplit"
 	"micro-ledger/ent/ledger"
 	"micro-ledger/ent/membership"
+	"micro-ledger/ent/tag"
 	"micro-ledger/ent/user"
 	"reflect"
 	"sync"
@@ -75,9 +79,13 @@ var (
 func checkColumn(t, c string) error {
 	initCheck.Do(func() {
 		columnCheck = sql.NewColumnCheck(map[string]func(string) bool{
-			ledger.Table:     ledger.ValidColumn,
-			membership.Table: membership.ValidColumn,
-			user.Table:       user.ValidColumn,
+			expense.Table:      expense.ValidColumn,
+			expenseitem.Table:  expenseitem.ValidColumn,
+			expensesplit.Table: expensesplit.ValidColumn,
+			ledger.Table:       ledger.ValidColumn,
+			membership.Table:   membership.ValidColumn,
+			tag.Table:          tag.ValidColumn,
+			user.Table:         user.ValidColumn,
 		})
 	})
 	return columnCheck(t, c)

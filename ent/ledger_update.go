@@ -6,9 +6,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"micro-ledger/ent/expense"
 	"micro-ledger/ent/ledger"
 	"micro-ledger/ent/predicate"
+	"micro-ledger/ent/tag"
 	"micro-ledger/ent/user"
+	"time"
 
 	"entgo.io/ent/dialect/sql"
 	"entgo.io/ent/dialect/sql/sqlgraph"
@@ -25,6 +28,12 @@ type LedgerUpdate struct {
 // Where appends a list predicates to the LedgerUpdate builder.
 func (_u *LedgerUpdate) Where(ps ...predicate.Ledger) *LedgerUpdate {
 	_u.mutation.Where(ps...)
+	return _u
+}
+
+// SetUpdatedAt sets the "updated_at" field.
+func (_u *LedgerUpdate) SetUpdatedAt(v time.Time) *LedgerUpdate {
+	_u.mutation.SetUpdatedAt(v)
 	return _u
 }
 
@@ -71,6 +80,36 @@ func (_u *LedgerUpdate) AddUsers(v ...*User) *LedgerUpdate {
 	return _u.AddUserIDs(ids...)
 }
 
+// AddExpenseIDs adds the "expenses" edge to the Expense entity by IDs.
+func (_u *LedgerUpdate) AddExpenseIDs(ids ...int) *LedgerUpdate {
+	_u.mutation.AddExpenseIDs(ids...)
+	return _u
+}
+
+// AddExpenses adds the "expenses" edges to the Expense entity.
+func (_u *LedgerUpdate) AddExpenses(v ...*Expense) *LedgerUpdate {
+	ids := make([]int, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.AddExpenseIDs(ids...)
+}
+
+// AddTagIDs adds the "tags" edge to the Tag entity by IDs.
+func (_u *LedgerUpdate) AddTagIDs(ids ...int) *LedgerUpdate {
+	_u.mutation.AddTagIDs(ids...)
+	return _u
+}
+
+// AddTags adds the "tags" edges to the Tag entity.
+func (_u *LedgerUpdate) AddTags(v ...*Tag) *LedgerUpdate {
+	ids := make([]int, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.AddTagIDs(ids...)
+}
+
 // Mutation returns the LedgerMutation object of the builder.
 func (_u *LedgerUpdate) Mutation() *LedgerMutation {
 	return _u.mutation
@@ -97,8 +136,51 @@ func (_u *LedgerUpdate) RemoveUsers(v ...*User) *LedgerUpdate {
 	return _u.RemoveUserIDs(ids...)
 }
 
+// ClearExpenses clears all "expenses" edges to the Expense entity.
+func (_u *LedgerUpdate) ClearExpenses() *LedgerUpdate {
+	_u.mutation.ClearExpenses()
+	return _u
+}
+
+// RemoveExpenseIDs removes the "expenses" edge to Expense entities by IDs.
+func (_u *LedgerUpdate) RemoveExpenseIDs(ids ...int) *LedgerUpdate {
+	_u.mutation.RemoveExpenseIDs(ids...)
+	return _u
+}
+
+// RemoveExpenses removes "expenses" edges to Expense entities.
+func (_u *LedgerUpdate) RemoveExpenses(v ...*Expense) *LedgerUpdate {
+	ids := make([]int, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.RemoveExpenseIDs(ids...)
+}
+
+// ClearTags clears all "tags" edges to the Tag entity.
+func (_u *LedgerUpdate) ClearTags() *LedgerUpdate {
+	_u.mutation.ClearTags()
+	return _u
+}
+
+// RemoveTagIDs removes the "tags" edge to Tag entities by IDs.
+func (_u *LedgerUpdate) RemoveTagIDs(ids ...int) *LedgerUpdate {
+	_u.mutation.RemoveTagIDs(ids...)
+	return _u
+}
+
+// RemoveTags removes "tags" edges to Tag entities.
+func (_u *LedgerUpdate) RemoveTags(v ...*Tag) *LedgerUpdate {
+	ids := make([]int, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.RemoveTagIDs(ids...)
+}
+
 // Save executes the query and returns the number of nodes affected by the update operation.
 func (_u *LedgerUpdate) Save(ctx context.Context) (int, error) {
+	_u.defaults()
 	return withHooks(ctx, _u.sqlSave, _u.mutation, _u.hooks)
 }
 
@@ -121,6 +203,14 @@ func (_u *LedgerUpdate) Exec(ctx context.Context) error {
 func (_u *LedgerUpdate) ExecX(ctx context.Context) {
 	if err := _u.Exec(ctx); err != nil {
 		panic(err)
+	}
+}
+
+// defaults sets the default values of the builder before save.
+func (_u *LedgerUpdate) defaults() {
+	if _, ok := _u.mutation.UpdatedAt(); !ok {
+		v := ledger.UpdateDefaultUpdatedAt()
+		_u.mutation.SetUpdatedAt(v)
 	}
 }
 
@@ -150,6 +240,9 @@ func (_u *LedgerUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 				ps[i](selector)
 			}
 		}
+	}
+	if value, ok := _u.mutation.UpdatedAt(); ok {
+		_spec.SetField(ledger.FieldUpdatedAt, field.TypeTime, value)
 	}
 	if value, ok := _u.mutation.Name(); ok {
 		_spec.SetField(ledger.FieldName, field.TypeString, value)
@@ -214,6 +307,96 @@ func (_u *LedgerUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 		edge.Target.Fields = specE.Fields
 		_spec.Edges.Add = append(_spec.Edges.Add, edge)
 	}
+	if _u.mutation.ExpensesCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   ledger.ExpensesTable,
+			Columns: []string{ledger.ExpensesColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(expense.FieldID, field.TypeInt),
+			},
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.RemovedExpensesIDs(); len(nodes) > 0 && !_u.mutation.ExpensesCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   ledger.ExpensesTable,
+			Columns: []string{ledger.ExpensesColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(expense.FieldID, field.TypeInt),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.ExpensesIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   ledger.ExpensesTable,
+			Columns: []string{ledger.ExpensesColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(expense.FieldID, field.TypeInt),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
+	}
+	if _u.mutation.TagsCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   ledger.TagsTable,
+			Columns: []string{ledger.TagsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(tag.FieldID, field.TypeInt),
+			},
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.RemovedTagsIDs(); len(nodes) > 0 && !_u.mutation.TagsCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   ledger.TagsTable,
+			Columns: []string{ledger.TagsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(tag.FieldID, field.TypeInt),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.TagsIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   ledger.TagsTable,
+			Columns: []string{ledger.TagsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(tag.FieldID, field.TypeInt),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
+	}
 	if _node, err = sqlgraph.UpdateNodes(ctx, _u.driver, _spec); err != nil {
 		if _, ok := err.(*sqlgraph.NotFoundError); ok {
 			err = &NotFoundError{ledger.Label}
@@ -232,6 +415,12 @@ type LedgerUpdateOne struct {
 	fields   []string
 	hooks    []Hook
 	mutation *LedgerMutation
+}
+
+// SetUpdatedAt sets the "updated_at" field.
+func (_u *LedgerUpdateOne) SetUpdatedAt(v time.Time) *LedgerUpdateOne {
+	_u.mutation.SetUpdatedAt(v)
+	return _u
 }
 
 // SetName sets the "name" field.
@@ -277,6 +466,36 @@ func (_u *LedgerUpdateOne) AddUsers(v ...*User) *LedgerUpdateOne {
 	return _u.AddUserIDs(ids...)
 }
 
+// AddExpenseIDs adds the "expenses" edge to the Expense entity by IDs.
+func (_u *LedgerUpdateOne) AddExpenseIDs(ids ...int) *LedgerUpdateOne {
+	_u.mutation.AddExpenseIDs(ids...)
+	return _u
+}
+
+// AddExpenses adds the "expenses" edges to the Expense entity.
+func (_u *LedgerUpdateOne) AddExpenses(v ...*Expense) *LedgerUpdateOne {
+	ids := make([]int, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.AddExpenseIDs(ids...)
+}
+
+// AddTagIDs adds the "tags" edge to the Tag entity by IDs.
+func (_u *LedgerUpdateOne) AddTagIDs(ids ...int) *LedgerUpdateOne {
+	_u.mutation.AddTagIDs(ids...)
+	return _u
+}
+
+// AddTags adds the "tags" edges to the Tag entity.
+func (_u *LedgerUpdateOne) AddTags(v ...*Tag) *LedgerUpdateOne {
+	ids := make([]int, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.AddTagIDs(ids...)
+}
+
 // Mutation returns the LedgerMutation object of the builder.
 func (_u *LedgerUpdateOne) Mutation() *LedgerMutation {
 	return _u.mutation
@@ -303,6 +522,48 @@ func (_u *LedgerUpdateOne) RemoveUsers(v ...*User) *LedgerUpdateOne {
 	return _u.RemoveUserIDs(ids...)
 }
 
+// ClearExpenses clears all "expenses" edges to the Expense entity.
+func (_u *LedgerUpdateOne) ClearExpenses() *LedgerUpdateOne {
+	_u.mutation.ClearExpenses()
+	return _u
+}
+
+// RemoveExpenseIDs removes the "expenses" edge to Expense entities by IDs.
+func (_u *LedgerUpdateOne) RemoveExpenseIDs(ids ...int) *LedgerUpdateOne {
+	_u.mutation.RemoveExpenseIDs(ids...)
+	return _u
+}
+
+// RemoveExpenses removes "expenses" edges to Expense entities.
+func (_u *LedgerUpdateOne) RemoveExpenses(v ...*Expense) *LedgerUpdateOne {
+	ids := make([]int, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.RemoveExpenseIDs(ids...)
+}
+
+// ClearTags clears all "tags" edges to the Tag entity.
+func (_u *LedgerUpdateOne) ClearTags() *LedgerUpdateOne {
+	_u.mutation.ClearTags()
+	return _u
+}
+
+// RemoveTagIDs removes the "tags" edge to Tag entities by IDs.
+func (_u *LedgerUpdateOne) RemoveTagIDs(ids ...int) *LedgerUpdateOne {
+	_u.mutation.RemoveTagIDs(ids...)
+	return _u
+}
+
+// RemoveTags removes "tags" edges to Tag entities.
+func (_u *LedgerUpdateOne) RemoveTags(v ...*Tag) *LedgerUpdateOne {
+	ids := make([]int, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.RemoveTagIDs(ids...)
+}
+
 // Where appends a list predicates to the LedgerUpdate builder.
 func (_u *LedgerUpdateOne) Where(ps ...predicate.Ledger) *LedgerUpdateOne {
 	_u.mutation.Where(ps...)
@@ -318,6 +579,7 @@ func (_u *LedgerUpdateOne) Select(field string, fields ...string) *LedgerUpdateO
 
 // Save executes the query and returns the updated Ledger entity.
 func (_u *LedgerUpdateOne) Save(ctx context.Context) (*Ledger, error) {
+	_u.defaults()
 	return withHooks(ctx, _u.sqlSave, _u.mutation, _u.hooks)
 }
 
@@ -340,6 +602,14 @@ func (_u *LedgerUpdateOne) Exec(ctx context.Context) error {
 func (_u *LedgerUpdateOne) ExecX(ctx context.Context) {
 	if err := _u.Exec(ctx); err != nil {
 		panic(err)
+	}
+}
+
+// defaults sets the default values of the builder before save.
+func (_u *LedgerUpdateOne) defaults() {
+	if _, ok := _u.mutation.UpdatedAt(); !ok {
+		v := ledger.UpdateDefaultUpdatedAt()
+		_u.mutation.SetUpdatedAt(v)
 	}
 }
 
@@ -386,6 +656,9 @@ func (_u *LedgerUpdateOne) sqlSave(ctx context.Context) (_node *Ledger, err erro
 				ps[i](selector)
 			}
 		}
+	}
+	if value, ok := _u.mutation.UpdatedAt(); ok {
+		_spec.SetField(ledger.FieldUpdatedAt, field.TypeTime, value)
 	}
 	if value, ok := _u.mutation.Name(); ok {
 		_spec.SetField(ledger.FieldName, field.TypeString, value)
@@ -448,6 +721,96 @@ func (_u *LedgerUpdateOne) sqlSave(ctx context.Context) (_node *Ledger, err erro
 		createE.defaults()
 		_, specE := createE.createSpec()
 		edge.Target.Fields = specE.Fields
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
+	}
+	if _u.mutation.ExpensesCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   ledger.ExpensesTable,
+			Columns: []string{ledger.ExpensesColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(expense.FieldID, field.TypeInt),
+			},
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.RemovedExpensesIDs(); len(nodes) > 0 && !_u.mutation.ExpensesCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   ledger.ExpensesTable,
+			Columns: []string{ledger.ExpensesColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(expense.FieldID, field.TypeInt),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.ExpensesIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   ledger.ExpensesTable,
+			Columns: []string{ledger.ExpensesColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(expense.FieldID, field.TypeInt),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
+	}
+	if _u.mutation.TagsCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   ledger.TagsTable,
+			Columns: []string{ledger.TagsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(tag.FieldID, field.TypeInt),
+			},
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.RemovedTagsIDs(); len(nodes) > 0 && !_u.mutation.TagsCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   ledger.TagsTable,
+			Columns: []string{ledger.TagsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(tag.FieldID, field.TypeInt),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.TagsIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   ledger.TagsTable,
+			Columns: []string{ledger.TagsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(tag.FieldID, field.TypeInt),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
 		_spec.Edges.Add = append(_spec.Edges.Add, edge)
 	}
 	_node = &Ledger{config: _u.config}

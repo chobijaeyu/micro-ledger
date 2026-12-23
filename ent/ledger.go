@@ -17,12 +17,14 @@ type Ledger struct {
 	config `json:"-"`
 	// ID of the ent.
 	ID int `json:"id,omitempty"`
+	// CreatedAt holds the value of the "created_at" field.
+	CreatedAt time.Time `json:"created_at,omitempty"`
+	// UpdatedAt holds the value of the "updated_at" field.
+	UpdatedAt time.Time `json:"updated_at,omitempty"`
 	// Name holds the value of the "name" field.
 	Name string `json:"name,omitempty"`
 	// SplitMode holds the value of the "split_mode" field.
 	SplitMode ledger.SplitMode `json:"split_mode,omitempty"`
-	// CreatedAt holds the value of the "created_at" field.
-	CreatedAt time.Time `json:"created_at,omitempty"`
 	// Edges holds the relations/edges for other nodes in the graph.
 	// The values are being populated by the LedgerQuery when eager-loading is set.
 	Edges        LedgerEdges `json:"edges"`
@@ -33,11 +35,15 @@ type Ledger struct {
 type LedgerEdges struct {
 	// Users holds the value of the users edge.
 	Users []*User `json:"users,omitempty"`
+	// Expenses holds the value of the expenses edge.
+	Expenses []*Expense `json:"expenses,omitempty"`
+	// Tags holds the value of the tags edge.
+	Tags []*Tag `json:"tags,omitempty"`
 	// Memberships holds the value of the memberships edge.
 	Memberships []*Membership `json:"memberships,omitempty"`
 	// loadedTypes holds the information for reporting if a
 	// type was loaded (or requested) in eager-loading or not.
-	loadedTypes [2]bool
+	loadedTypes [4]bool
 }
 
 // UsersOrErr returns the Users value or an error if the edge
@@ -49,10 +55,28 @@ func (e LedgerEdges) UsersOrErr() ([]*User, error) {
 	return nil, &NotLoadedError{edge: "users"}
 }
 
+// ExpensesOrErr returns the Expenses value or an error if the edge
+// was not loaded in eager-loading.
+func (e LedgerEdges) ExpensesOrErr() ([]*Expense, error) {
+	if e.loadedTypes[1] {
+		return e.Expenses, nil
+	}
+	return nil, &NotLoadedError{edge: "expenses"}
+}
+
+// TagsOrErr returns the Tags value or an error if the edge
+// was not loaded in eager-loading.
+func (e LedgerEdges) TagsOrErr() ([]*Tag, error) {
+	if e.loadedTypes[2] {
+		return e.Tags, nil
+	}
+	return nil, &NotLoadedError{edge: "tags"}
+}
+
 // MembershipsOrErr returns the Memberships value or an error if the edge
 // was not loaded in eager-loading.
 func (e LedgerEdges) MembershipsOrErr() ([]*Membership, error) {
-	if e.loadedTypes[1] {
+	if e.loadedTypes[3] {
 		return e.Memberships, nil
 	}
 	return nil, &NotLoadedError{edge: "memberships"}
@@ -67,7 +91,7 @@ func (*Ledger) scanValues(columns []string) ([]any, error) {
 			values[i] = new(sql.NullInt64)
 		case ledger.FieldName, ledger.FieldSplitMode:
 			values[i] = new(sql.NullString)
-		case ledger.FieldCreatedAt:
+		case ledger.FieldCreatedAt, ledger.FieldUpdatedAt:
 			values[i] = new(sql.NullTime)
 		default:
 			values[i] = new(sql.UnknownType)
@@ -90,6 +114,18 @@ func (_m *Ledger) assignValues(columns []string, values []any) error {
 				return fmt.Errorf("unexpected type %T for field id", value)
 			}
 			_m.ID = int(value.Int64)
+		case ledger.FieldCreatedAt:
+			if value, ok := values[i].(*sql.NullTime); !ok {
+				return fmt.Errorf("unexpected type %T for field created_at", values[i])
+			} else if value.Valid {
+				_m.CreatedAt = value.Time
+			}
+		case ledger.FieldUpdatedAt:
+			if value, ok := values[i].(*sql.NullTime); !ok {
+				return fmt.Errorf("unexpected type %T for field updated_at", values[i])
+			} else if value.Valid {
+				_m.UpdatedAt = value.Time
+			}
 		case ledger.FieldName:
 			if value, ok := values[i].(*sql.NullString); !ok {
 				return fmt.Errorf("unexpected type %T for field name", values[i])
@@ -101,12 +137,6 @@ func (_m *Ledger) assignValues(columns []string, values []any) error {
 				return fmt.Errorf("unexpected type %T for field split_mode", values[i])
 			} else if value.Valid {
 				_m.SplitMode = ledger.SplitMode(value.String)
-			}
-		case ledger.FieldCreatedAt:
-			if value, ok := values[i].(*sql.NullTime); !ok {
-				return fmt.Errorf("unexpected type %T for field created_at", values[i])
-			} else if value.Valid {
-				_m.CreatedAt = value.Time
 			}
 		default:
 			_m.selectValues.Set(columns[i], values[i])
@@ -124,6 +154,16 @@ func (_m *Ledger) Value(name string) (ent.Value, error) {
 // QueryUsers queries the "users" edge of the Ledger entity.
 func (_m *Ledger) QueryUsers() *UserQuery {
 	return NewLedgerClient(_m.config).QueryUsers(_m)
+}
+
+// QueryExpenses queries the "expenses" edge of the Ledger entity.
+func (_m *Ledger) QueryExpenses() *ExpenseQuery {
+	return NewLedgerClient(_m.config).QueryExpenses(_m)
+}
+
+// QueryTags queries the "tags" edge of the Ledger entity.
+func (_m *Ledger) QueryTags() *TagQuery {
+	return NewLedgerClient(_m.config).QueryTags(_m)
 }
 
 // QueryMemberships queries the "memberships" edge of the Ledger entity.
@@ -154,14 +194,17 @@ func (_m *Ledger) String() string {
 	var builder strings.Builder
 	builder.WriteString("Ledger(")
 	builder.WriteString(fmt.Sprintf("id=%v, ", _m.ID))
+	builder.WriteString("created_at=")
+	builder.WriteString(_m.CreatedAt.Format(time.ANSIC))
+	builder.WriteString(", ")
+	builder.WriteString("updated_at=")
+	builder.WriteString(_m.UpdatedAt.Format(time.ANSIC))
+	builder.WriteString(", ")
 	builder.WriteString("name=")
 	builder.WriteString(_m.Name)
 	builder.WriteString(", ")
 	builder.WriteString("split_mode=")
 	builder.WriteString(fmt.Sprintf("%v", _m.SplitMode))
-	builder.WriteString(", ")
-	builder.WriteString("created_at=")
-	builder.WriteString(_m.CreatedAt.Format(time.ANSIC))
 	builder.WriteByte(')')
 	return builder.String()
 }

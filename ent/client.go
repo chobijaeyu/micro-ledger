@@ -11,8 +11,12 @@ import (
 
 	"micro-ledger/ent/migrate"
 
+	"micro-ledger/ent/expense"
+	"micro-ledger/ent/expenseitem"
+	"micro-ledger/ent/expensesplit"
 	"micro-ledger/ent/ledger"
 	"micro-ledger/ent/membership"
+	"micro-ledger/ent/tag"
 	"micro-ledger/ent/user"
 
 	"entgo.io/ent"
@@ -26,10 +30,18 @@ type Client struct {
 	config
 	// Schema is the client for creating, migrating and dropping schema.
 	Schema *migrate.Schema
+	// Expense is the client for interacting with the Expense builders.
+	Expense *ExpenseClient
+	// ExpenseItem is the client for interacting with the ExpenseItem builders.
+	ExpenseItem *ExpenseItemClient
+	// ExpenseSplit is the client for interacting with the ExpenseSplit builders.
+	ExpenseSplit *ExpenseSplitClient
 	// Ledger is the client for interacting with the Ledger builders.
 	Ledger *LedgerClient
 	// Membership is the client for interacting with the Membership builders.
 	Membership *MembershipClient
+	// Tag is the client for interacting with the Tag builders.
+	Tag *TagClient
 	// User is the client for interacting with the User builders.
 	User *UserClient
 }
@@ -43,8 +55,12 @@ func NewClient(opts ...Option) *Client {
 
 func (c *Client) init() {
 	c.Schema = migrate.NewSchema(c.driver)
+	c.Expense = NewExpenseClient(c.config)
+	c.ExpenseItem = NewExpenseItemClient(c.config)
+	c.ExpenseSplit = NewExpenseSplitClient(c.config)
 	c.Ledger = NewLedgerClient(c.config)
 	c.Membership = NewMembershipClient(c.config)
+	c.Tag = NewTagClient(c.config)
 	c.User = NewUserClient(c.config)
 }
 
@@ -136,11 +152,15 @@ func (c *Client) Tx(ctx context.Context) (*Tx, error) {
 	cfg := c.config
 	cfg.driver = tx
 	return &Tx{
-		ctx:        ctx,
-		config:     cfg,
-		Ledger:     NewLedgerClient(cfg),
-		Membership: NewMembershipClient(cfg),
-		User:       NewUserClient(cfg),
+		ctx:          ctx,
+		config:       cfg,
+		Expense:      NewExpenseClient(cfg),
+		ExpenseItem:  NewExpenseItemClient(cfg),
+		ExpenseSplit: NewExpenseSplitClient(cfg),
+		Ledger:       NewLedgerClient(cfg),
+		Membership:   NewMembershipClient(cfg),
+		Tag:          NewTagClient(cfg),
+		User:         NewUserClient(cfg),
 	}, nil
 }
 
@@ -158,18 +178,22 @@ func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) 
 	cfg := c.config
 	cfg.driver = &txDriver{tx: tx, drv: c.driver}
 	return &Tx{
-		ctx:        ctx,
-		config:     cfg,
-		Ledger:     NewLedgerClient(cfg),
-		Membership: NewMembershipClient(cfg),
-		User:       NewUserClient(cfg),
+		ctx:          ctx,
+		config:       cfg,
+		Expense:      NewExpenseClient(cfg),
+		ExpenseItem:  NewExpenseItemClient(cfg),
+		ExpenseSplit: NewExpenseSplitClient(cfg),
+		Ledger:       NewLedgerClient(cfg),
+		Membership:   NewMembershipClient(cfg),
+		Tag:          NewTagClient(cfg),
+		User:         NewUserClient(cfg),
 	}, nil
 }
 
 // Debug returns a new debug-client. It's used to get verbose logging on specific operations.
 //
 //	client.Debug().
-//		Ledger.
+//		Expense.
 //		Query().
 //		Count(ctx)
 func (c *Client) Debug() *Client {
@@ -191,30 +215,601 @@ func (c *Client) Close() error {
 // Use adds the mutation hooks to all the entity clients.
 // In order to add hooks to a specific client, call: `client.Node.Use(...)`.
 func (c *Client) Use(hooks ...Hook) {
-	c.Ledger.Use(hooks...)
-	c.Membership.Use(hooks...)
-	c.User.Use(hooks...)
+	for _, n := range []interface{ Use(...Hook) }{
+		c.Expense, c.ExpenseItem, c.ExpenseSplit, c.Ledger, c.Membership, c.Tag, c.User,
+	} {
+		n.Use(hooks...)
+	}
 }
 
 // Intercept adds the query interceptors to all the entity clients.
 // In order to add interceptors to a specific client, call: `client.Node.Intercept(...)`.
 func (c *Client) Intercept(interceptors ...Interceptor) {
-	c.Ledger.Intercept(interceptors...)
-	c.Membership.Intercept(interceptors...)
-	c.User.Intercept(interceptors...)
+	for _, n := range []interface{ Intercept(...Interceptor) }{
+		c.Expense, c.ExpenseItem, c.ExpenseSplit, c.Ledger, c.Membership, c.Tag, c.User,
+	} {
+		n.Intercept(interceptors...)
+	}
 }
 
 // Mutate implements the ent.Mutator interface.
 func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 	switch m := m.(type) {
+	case *ExpenseMutation:
+		return c.Expense.mutate(ctx, m)
+	case *ExpenseItemMutation:
+		return c.ExpenseItem.mutate(ctx, m)
+	case *ExpenseSplitMutation:
+		return c.ExpenseSplit.mutate(ctx, m)
 	case *LedgerMutation:
 		return c.Ledger.mutate(ctx, m)
 	case *MembershipMutation:
 		return c.Membership.mutate(ctx, m)
+	case *TagMutation:
+		return c.Tag.mutate(ctx, m)
 	case *UserMutation:
 		return c.User.mutate(ctx, m)
 	default:
 		return nil, fmt.Errorf("ent: unknown mutation type %T", m)
+	}
+}
+
+// ExpenseClient is a client for the Expense schema.
+type ExpenseClient struct {
+	config
+}
+
+// NewExpenseClient returns a client for the Expense from the given config.
+func NewExpenseClient(c config) *ExpenseClient {
+	return &ExpenseClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `expense.Hooks(f(g(h())))`.
+func (c *ExpenseClient) Use(hooks ...Hook) {
+	c.hooks.Expense = append(c.hooks.Expense, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `expense.Intercept(f(g(h())))`.
+func (c *ExpenseClient) Intercept(interceptors ...Interceptor) {
+	c.inters.Expense = append(c.inters.Expense, interceptors...)
+}
+
+// Create returns a builder for creating a Expense entity.
+func (c *ExpenseClient) Create() *ExpenseCreate {
+	mutation := newExpenseMutation(c.config, OpCreate)
+	return &ExpenseCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of Expense entities.
+func (c *ExpenseClient) CreateBulk(builders ...*ExpenseCreate) *ExpenseCreateBulk {
+	return &ExpenseCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *ExpenseClient) MapCreateBulk(slice any, setFunc func(*ExpenseCreate, int)) *ExpenseCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &ExpenseCreateBulk{err: fmt.Errorf("calling to ExpenseClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*ExpenseCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &ExpenseCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for Expense.
+func (c *ExpenseClient) Update() *ExpenseUpdate {
+	mutation := newExpenseMutation(c.config, OpUpdate)
+	return &ExpenseUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *ExpenseClient) UpdateOne(_m *Expense) *ExpenseUpdateOne {
+	mutation := newExpenseMutation(c.config, OpUpdateOne, withExpense(_m))
+	return &ExpenseUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *ExpenseClient) UpdateOneID(id int) *ExpenseUpdateOne {
+	mutation := newExpenseMutation(c.config, OpUpdateOne, withExpenseID(id))
+	return &ExpenseUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for Expense.
+func (c *ExpenseClient) Delete() *ExpenseDelete {
+	mutation := newExpenseMutation(c.config, OpDelete)
+	return &ExpenseDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *ExpenseClient) DeleteOne(_m *Expense) *ExpenseDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *ExpenseClient) DeleteOneID(id int) *ExpenseDeleteOne {
+	builder := c.Delete().Where(expense.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &ExpenseDeleteOne{builder}
+}
+
+// Query returns a query builder for Expense.
+func (c *ExpenseClient) Query() *ExpenseQuery {
+	return &ExpenseQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeExpense},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a Expense entity by its id.
+func (c *ExpenseClient) Get(ctx context.Context, id int) (*Expense, error) {
+	return c.Query().Where(expense.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *ExpenseClient) GetX(ctx context.Context, id int) *Expense {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// QueryLedger queries the ledger edge of a Expense.
+func (c *ExpenseClient) QueryLedger(_m *Expense) *LedgerQuery {
+	query := (&LedgerClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(expense.Table, expense.FieldID, id),
+			sqlgraph.To(ledger.Table, ledger.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, true, expense.LedgerTable, expense.LedgerColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryPayer queries the payer edge of a Expense.
+func (c *ExpenseClient) QueryPayer(_m *Expense) *UserQuery {
+	query := (&UserClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(expense.Table, expense.FieldID, id),
+			sqlgraph.To(user.Table, user.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, expense.PayerTable, expense.PayerColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryItems queries the items edge of a Expense.
+func (c *ExpenseClient) QueryItems(_m *Expense) *ExpenseItemQuery {
+	query := (&ExpenseItemClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(expense.Table, expense.FieldID, id),
+			sqlgraph.To(expenseitem.Table, expenseitem.FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, false, expense.ItemsTable, expense.ItemsColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QuerySplits queries the splits edge of a Expense.
+func (c *ExpenseClient) QuerySplits(_m *Expense) *ExpenseSplitQuery {
+	query := (&ExpenseSplitClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(expense.Table, expense.FieldID, id),
+			sqlgraph.To(expensesplit.Table, expensesplit.FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, false, expense.SplitsTable, expense.SplitsColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryTags queries the tags edge of a Expense.
+func (c *ExpenseClient) QueryTags(_m *Expense) *TagQuery {
+	query := (&TagClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(expense.Table, expense.FieldID, id),
+			sqlgraph.To(tag.Table, tag.FieldID),
+			sqlgraph.Edge(sqlgraph.M2M, false, expense.TagsTable, expense.TagsPrimaryKey...),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// Hooks returns the client hooks.
+func (c *ExpenseClient) Hooks() []Hook {
+	return c.hooks.Expense
+}
+
+// Interceptors returns the client interceptors.
+func (c *ExpenseClient) Interceptors() []Interceptor {
+	return c.inters.Expense
+}
+
+func (c *ExpenseClient) mutate(ctx context.Context, m *ExpenseMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&ExpenseCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&ExpenseUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&ExpenseUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&ExpenseDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown Expense mutation op: %q", m.Op())
+	}
+}
+
+// ExpenseItemClient is a client for the ExpenseItem schema.
+type ExpenseItemClient struct {
+	config
+}
+
+// NewExpenseItemClient returns a client for the ExpenseItem from the given config.
+func NewExpenseItemClient(c config) *ExpenseItemClient {
+	return &ExpenseItemClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `expenseitem.Hooks(f(g(h())))`.
+func (c *ExpenseItemClient) Use(hooks ...Hook) {
+	c.hooks.ExpenseItem = append(c.hooks.ExpenseItem, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `expenseitem.Intercept(f(g(h())))`.
+func (c *ExpenseItemClient) Intercept(interceptors ...Interceptor) {
+	c.inters.ExpenseItem = append(c.inters.ExpenseItem, interceptors...)
+}
+
+// Create returns a builder for creating a ExpenseItem entity.
+func (c *ExpenseItemClient) Create() *ExpenseItemCreate {
+	mutation := newExpenseItemMutation(c.config, OpCreate)
+	return &ExpenseItemCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of ExpenseItem entities.
+func (c *ExpenseItemClient) CreateBulk(builders ...*ExpenseItemCreate) *ExpenseItemCreateBulk {
+	return &ExpenseItemCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *ExpenseItemClient) MapCreateBulk(slice any, setFunc func(*ExpenseItemCreate, int)) *ExpenseItemCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &ExpenseItemCreateBulk{err: fmt.Errorf("calling to ExpenseItemClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*ExpenseItemCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &ExpenseItemCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for ExpenseItem.
+func (c *ExpenseItemClient) Update() *ExpenseItemUpdate {
+	mutation := newExpenseItemMutation(c.config, OpUpdate)
+	return &ExpenseItemUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *ExpenseItemClient) UpdateOne(_m *ExpenseItem) *ExpenseItemUpdateOne {
+	mutation := newExpenseItemMutation(c.config, OpUpdateOne, withExpenseItem(_m))
+	return &ExpenseItemUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *ExpenseItemClient) UpdateOneID(id int) *ExpenseItemUpdateOne {
+	mutation := newExpenseItemMutation(c.config, OpUpdateOne, withExpenseItemID(id))
+	return &ExpenseItemUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for ExpenseItem.
+func (c *ExpenseItemClient) Delete() *ExpenseItemDelete {
+	mutation := newExpenseItemMutation(c.config, OpDelete)
+	return &ExpenseItemDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *ExpenseItemClient) DeleteOne(_m *ExpenseItem) *ExpenseItemDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *ExpenseItemClient) DeleteOneID(id int) *ExpenseItemDeleteOne {
+	builder := c.Delete().Where(expenseitem.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &ExpenseItemDeleteOne{builder}
+}
+
+// Query returns a query builder for ExpenseItem.
+func (c *ExpenseItemClient) Query() *ExpenseItemQuery {
+	return &ExpenseItemQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeExpenseItem},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a ExpenseItem entity by its id.
+func (c *ExpenseItemClient) Get(ctx context.Context, id int) (*ExpenseItem, error) {
+	return c.Query().Where(expenseitem.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *ExpenseItemClient) GetX(ctx context.Context, id int) *ExpenseItem {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// QueryExpense queries the expense edge of a ExpenseItem.
+func (c *ExpenseItemClient) QueryExpense(_m *ExpenseItem) *ExpenseQuery {
+	query := (&ExpenseClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(expenseitem.Table, expenseitem.FieldID, id),
+			sqlgraph.To(expense.Table, expense.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, true, expenseitem.ExpenseTable, expenseitem.ExpenseColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QuerySplits queries the splits edge of a ExpenseItem.
+func (c *ExpenseItemClient) QuerySplits(_m *ExpenseItem) *ExpenseSplitQuery {
+	query := (&ExpenseSplitClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(expenseitem.Table, expenseitem.FieldID, id),
+			sqlgraph.To(expensesplit.Table, expensesplit.FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, false, expenseitem.SplitsTable, expenseitem.SplitsColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// Hooks returns the client hooks.
+func (c *ExpenseItemClient) Hooks() []Hook {
+	return c.hooks.ExpenseItem
+}
+
+// Interceptors returns the client interceptors.
+func (c *ExpenseItemClient) Interceptors() []Interceptor {
+	return c.inters.ExpenseItem
+}
+
+func (c *ExpenseItemClient) mutate(ctx context.Context, m *ExpenseItemMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&ExpenseItemCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&ExpenseItemUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&ExpenseItemUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&ExpenseItemDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown ExpenseItem mutation op: %q", m.Op())
+	}
+}
+
+// ExpenseSplitClient is a client for the ExpenseSplit schema.
+type ExpenseSplitClient struct {
+	config
+}
+
+// NewExpenseSplitClient returns a client for the ExpenseSplit from the given config.
+func NewExpenseSplitClient(c config) *ExpenseSplitClient {
+	return &ExpenseSplitClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `expensesplit.Hooks(f(g(h())))`.
+func (c *ExpenseSplitClient) Use(hooks ...Hook) {
+	c.hooks.ExpenseSplit = append(c.hooks.ExpenseSplit, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `expensesplit.Intercept(f(g(h())))`.
+func (c *ExpenseSplitClient) Intercept(interceptors ...Interceptor) {
+	c.inters.ExpenseSplit = append(c.inters.ExpenseSplit, interceptors...)
+}
+
+// Create returns a builder for creating a ExpenseSplit entity.
+func (c *ExpenseSplitClient) Create() *ExpenseSplitCreate {
+	mutation := newExpenseSplitMutation(c.config, OpCreate)
+	return &ExpenseSplitCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of ExpenseSplit entities.
+func (c *ExpenseSplitClient) CreateBulk(builders ...*ExpenseSplitCreate) *ExpenseSplitCreateBulk {
+	return &ExpenseSplitCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *ExpenseSplitClient) MapCreateBulk(slice any, setFunc func(*ExpenseSplitCreate, int)) *ExpenseSplitCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &ExpenseSplitCreateBulk{err: fmt.Errorf("calling to ExpenseSplitClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*ExpenseSplitCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &ExpenseSplitCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for ExpenseSplit.
+func (c *ExpenseSplitClient) Update() *ExpenseSplitUpdate {
+	mutation := newExpenseSplitMutation(c.config, OpUpdate)
+	return &ExpenseSplitUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *ExpenseSplitClient) UpdateOne(_m *ExpenseSplit) *ExpenseSplitUpdateOne {
+	mutation := newExpenseSplitMutation(c.config, OpUpdateOne, withExpenseSplit(_m))
+	return &ExpenseSplitUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *ExpenseSplitClient) UpdateOneID(id int) *ExpenseSplitUpdateOne {
+	mutation := newExpenseSplitMutation(c.config, OpUpdateOne, withExpenseSplitID(id))
+	return &ExpenseSplitUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for ExpenseSplit.
+func (c *ExpenseSplitClient) Delete() *ExpenseSplitDelete {
+	mutation := newExpenseSplitMutation(c.config, OpDelete)
+	return &ExpenseSplitDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *ExpenseSplitClient) DeleteOne(_m *ExpenseSplit) *ExpenseSplitDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *ExpenseSplitClient) DeleteOneID(id int) *ExpenseSplitDeleteOne {
+	builder := c.Delete().Where(expensesplit.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &ExpenseSplitDeleteOne{builder}
+}
+
+// Query returns a query builder for ExpenseSplit.
+func (c *ExpenseSplitClient) Query() *ExpenseSplitQuery {
+	return &ExpenseSplitQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeExpenseSplit},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a ExpenseSplit entity by its id.
+func (c *ExpenseSplitClient) Get(ctx context.Context, id int) (*ExpenseSplit, error) {
+	return c.Query().Where(expensesplit.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *ExpenseSplitClient) GetX(ctx context.Context, id int) *ExpenseSplit {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// QueryExpense queries the expense edge of a ExpenseSplit.
+func (c *ExpenseSplitClient) QueryExpense(_m *ExpenseSplit) *ExpenseQuery {
+	query := (&ExpenseClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(expensesplit.Table, expensesplit.FieldID, id),
+			sqlgraph.To(expense.Table, expense.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, true, expensesplit.ExpenseTable, expensesplit.ExpenseColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryItem queries the item edge of a ExpenseSplit.
+func (c *ExpenseSplitClient) QueryItem(_m *ExpenseSplit) *ExpenseItemQuery {
+	query := (&ExpenseItemClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(expensesplit.Table, expensesplit.FieldID, id),
+			sqlgraph.To(expenseitem.Table, expenseitem.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, true, expensesplit.ItemTable, expensesplit.ItemColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryDebtor queries the debtor edge of a ExpenseSplit.
+func (c *ExpenseSplitClient) QueryDebtor(_m *ExpenseSplit) *UserQuery {
+	query := (&UserClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(expensesplit.Table, expensesplit.FieldID, id),
+			sqlgraph.To(user.Table, user.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, expensesplit.DebtorTable, expensesplit.DebtorColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// Hooks returns the client hooks.
+func (c *ExpenseSplitClient) Hooks() []Hook {
+	return c.hooks.ExpenseSplit
+}
+
+// Interceptors returns the client interceptors.
+func (c *ExpenseSplitClient) Interceptors() []Interceptor {
+	return c.inters.ExpenseSplit
+}
+
+func (c *ExpenseSplitClient) mutate(ctx context.Context, m *ExpenseSplitMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&ExpenseSplitCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&ExpenseSplitUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&ExpenseSplitUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&ExpenseSplitDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown ExpenseSplit mutation op: %q", m.Op())
 	}
 }
 
@@ -335,6 +930,38 @@ func (c *LedgerClient) QueryUsers(_m *Ledger) *UserQuery {
 			sqlgraph.From(ledger.Table, ledger.FieldID, id),
 			sqlgraph.To(user.Table, user.FieldID),
 			sqlgraph.Edge(sqlgraph.M2M, true, ledger.UsersTable, ledger.UsersPrimaryKey...),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryExpenses queries the expenses edge of a Ledger.
+func (c *LedgerClient) QueryExpenses(_m *Ledger) *ExpenseQuery {
+	query := (&ExpenseClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(ledger.Table, ledger.FieldID, id),
+			sqlgraph.To(expense.Table, expense.FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, false, ledger.ExpensesTable, ledger.ExpensesColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryTags queries the tags edge of a Ledger.
+func (c *LedgerClient) QueryTags(_m *Ledger) *TagQuery {
+	query := (&TagClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(ledger.Table, ledger.FieldID, id),
+			sqlgraph.To(tag.Table, tag.FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, false, ledger.TagsTable, ledger.TagsColumn),
 		)
 		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
 		return fromV, nil
@@ -499,6 +1126,171 @@ func (c *MembershipClient) mutate(ctx context.Context, m *MembershipMutation) (V
 	}
 }
 
+// TagClient is a client for the Tag schema.
+type TagClient struct {
+	config
+}
+
+// NewTagClient returns a client for the Tag from the given config.
+func NewTagClient(c config) *TagClient {
+	return &TagClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `tag.Hooks(f(g(h())))`.
+func (c *TagClient) Use(hooks ...Hook) {
+	c.hooks.Tag = append(c.hooks.Tag, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `tag.Intercept(f(g(h())))`.
+func (c *TagClient) Intercept(interceptors ...Interceptor) {
+	c.inters.Tag = append(c.inters.Tag, interceptors...)
+}
+
+// Create returns a builder for creating a Tag entity.
+func (c *TagClient) Create() *TagCreate {
+	mutation := newTagMutation(c.config, OpCreate)
+	return &TagCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of Tag entities.
+func (c *TagClient) CreateBulk(builders ...*TagCreate) *TagCreateBulk {
+	return &TagCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *TagClient) MapCreateBulk(slice any, setFunc func(*TagCreate, int)) *TagCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &TagCreateBulk{err: fmt.Errorf("calling to TagClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*TagCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &TagCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for Tag.
+func (c *TagClient) Update() *TagUpdate {
+	mutation := newTagMutation(c.config, OpUpdate)
+	return &TagUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *TagClient) UpdateOne(_m *Tag) *TagUpdateOne {
+	mutation := newTagMutation(c.config, OpUpdateOne, withTag(_m))
+	return &TagUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *TagClient) UpdateOneID(id int) *TagUpdateOne {
+	mutation := newTagMutation(c.config, OpUpdateOne, withTagID(id))
+	return &TagUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for Tag.
+func (c *TagClient) Delete() *TagDelete {
+	mutation := newTagMutation(c.config, OpDelete)
+	return &TagDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *TagClient) DeleteOne(_m *Tag) *TagDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *TagClient) DeleteOneID(id int) *TagDeleteOne {
+	builder := c.Delete().Where(tag.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &TagDeleteOne{builder}
+}
+
+// Query returns a query builder for Tag.
+func (c *TagClient) Query() *TagQuery {
+	return &TagQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeTag},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a Tag entity by its id.
+func (c *TagClient) Get(ctx context.Context, id int) (*Tag, error) {
+	return c.Query().Where(tag.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *TagClient) GetX(ctx context.Context, id int) *Tag {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// QueryLedger queries the ledger edge of a Tag.
+func (c *TagClient) QueryLedger(_m *Tag) *LedgerQuery {
+	query := (&LedgerClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(tag.Table, tag.FieldID, id),
+			sqlgraph.To(ledger.Table, ledger.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, true, tag.LedgerTable, tag.LedgerColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryExpenses queries the expenses edge of a Tag.
+func (c *TagClient) QueryExpenses(_m *Tag) *ExpenseQuery {
+	query := (&ExpenseClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(tag.Table, tag.FieldID, id),
+			sqlgraph.To(expense.Table, expense.FieldID),
+			sqlgraph.Edge(sqlgraph.M2M, true, tag.ExpensesTable, tag.ExpensesPrimaryKey...),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// Hooks returns the client hooks.
+func (c *TagClient) Hooks() []Hook {
+	return c.hooks.Tag
+}
+
+// Interceptors returns the client interceptors.
+func (c *TagClient) Interceptors() []Interceptor {
+	return c.inters.Tag
+}
+
+func (c *TagClient) mutate(ctx context.Context, m *TagMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&TagCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&TagUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&TagUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&TagDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown Tag mutation op: %q", m.Op())
+	}
+}
+
 // UserClient is a client for the User schema.
 type UserClient struct {
 	config
@@ -623,6 +1415,38 @@ func (c *UserClient) QueryLedgers(_m *User) *LedgerQuery {
 	return query
 }
 
+// QueryPaidExpenses queries the paid_expenses edge of a User.
+func (c *UserClient) QueryPaidExpenses(_m *User) *ExpenseQuery {
+	query := (&ExpenseClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(user.Table, user.FieldID, id),
+			sqlgraph.To(expense.Table, expense.FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, true, user.PaidExpensesTable, user.PaidExpensesColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryExpenseSplits queries the expense_splits edge of a User.
+func (c *UserClient) QueryExpenseSplits(_m *User) *ExpenseSplitQuery {
+	query := (&ExpenseSplitClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(user.Table, user.FieldID, id),
+			sqlgraph.To(expensesplit.Table, expensesplit.FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, true, user.ExpenseSplitsTable, user.ExpenseSplitsColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
 // QueryMemberships queries the memberships edge of a User.
 func (c *UserClient) QueryMemberships(_m *User) *MembershipQuery {
 	query := (&MembershipClient{config: c.config}).Query()
@@ -667,9 +1491,10 @@ func (c *UserClient) mutate(ctx context.Context, m *UserMutation) (Value, error)
 // hooks and interceptors per client, for fast access.
 type (
 	hooks struct {
-		Ledger, Membership, User []ent.Hook
+		Expense, ExpenseItem, ExpenseSplit, Ledger, Membership, Tag, User []ent.Hook
 	}
 	inters struct {
-		Ledger, Membership, User []ent.Interceptor
+		Expense, ExpenseItem, ExpenseSplit, Ledger, Membership, Tag,
+		User []ent.Interceptor
 	}
 )

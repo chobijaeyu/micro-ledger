@@ -6,9 +6,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"micro-ledger/ent/expense"
+	"micro-ledger/ent/expensesplit"
 	"micro-ledger/ent/ledger"
 	"micro-ledger/ent/predicate"
 	"micro-ledger/ent/user"
+	"time"
 
 	"entgo.io/ent/dialect/sql"
 	"entgo.io/ent/dialect/sql/sqlgraph"
@@ -25,6 +28,12 @@ type UserUpdate struct {
 // Where appends a list predicates to the UserUpdate builder.
 func (_u *UserUpdate) Where(ps ...predicate.User) *UserUpdate {
 	_u.mutation.Where(ps...)
+	return _u
+}
+
+// SetUpdatedAt sets the "updated_at" field.
+func (_u *UserUpdate) SetUpdatedAt(v time.Time) *UserUpdate {
+	_u.mutation.SetUpdatedAt(v)
 	return _u
 }
 
@@ -71,6 +80,36 @@ func (_u *UserUpdate) AddLedgers(v ...*Ledger) *UserUpdate {
 	return _u.AddLedgerIDs(ids...)
 }
 
+// AddPaidExpenseIDs adds the "paid_expenses" edge to the Expense entity by IDs.
+func (_u *UserUpdate) AddPaidExpenseIDs(ids ...int) *UserUpdate {
+	_u.mutation.AddPaidExpenseIDs(ids...)
+	return _u
+}
+
+// AddPaidExpenses adds the "paid_expenses" edges to the Expense entity.
+func (_u *UserUpdate) AddPaidExpenses(v ...*Expense) *UserUpdate {
+	ids := make([]int, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.AddPaidExpenseIDs(ids...)
+}
+
+// AddExpenseSplitIDs adds the "expense_splits" edge to the ExpenseSplit entity by IDs.
+func (_u *UserUpdate) AddExpenseSplitIDs(ids ...int) *UserUpdate {
+	_u.mutation.AddExpenseSplitIDs(ids...)
+	return _u
+}
+
+// AddExpenseSplits adds the "expense_splits" edges to the ExpenseSplit entity.
+func (_u *UserUpdate) AddExpenseSplits(v ...*ExpenseSplit) *UserUpdate {
+	ids := make([]int, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.AddExpenseSplitIDs(ids...)
+}
+
 // Mutation returns the UserMutation object of the builder.
 func (_u *UserUpdate) Mutation() *UserMutation {
 	return _u.mutation
@@ -97,8 +136,51 @@ func (_u *UserUpdate) RemoveLedgers(v ...*Ledger) *UserUpdate {
 	return _u.RemoveLedgerIDs(ids...)
 }
 
+// ClearPaidExpenses clears all "paid_expenses" edges to the Expense entity.
+func (_u *UserUpdate) ClearPaidExpenses() *UserUpdate {
+	_u.mutation.ClearPaidExpenses()
+	return _u
+}
+
+// RemovePaidExpenseIDs removes the "paid_expenses" edge to Expense entities by IDs.
+func (_u *UserUpdate) RemovePaidExpenseIDs(ids ...int) *UserUpdate {
+	_u.mutation.RemovePaidExpenseIDs(ids...)
+	return _u
+}
+
+// RemovePaidExpenses removes "paid_expenses" edges to Expense entities.
+func (_u *UserUpdate) RemovePaidExpenses(v ...*Expense) *UserUpdate {
+	ids := make([]int, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.RemovePaidExpenseIDs(ids...)
+}
+
+// ClearExpenseSplits clears all "expense_splits" edges to the ExpenseSplit entity.
+func (_u *UserUpdate) ClearExpenseSplits() *UserUpdate {
+	_u.mutation.ClearExpenseSplits()
+	return _u
+}
+
+// RemoveExpenseSplitIDs removes the "expense_splits" edge to ExpenseSplit entities by IDs.
+func (_u *UserUpdate) RemoveExpenseSplitIDs(ids ...int) *UserUpdate {
+	_u.mutation.RemoveExpenseSplitIDs(ids...)
+	return _u
+}
+
+// RemoveExpenseSplits removes "expense_splits" edges to ExpenseSplit entities.
+func (_u *UserUpdate) RemoveExpenseSplits(v ...*ExpenseSplit) *UserUpdate {
+	ids := make([]int, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.RemoveExpenseSplitIDs(ids...)
+}
+
 // Save executes the query and returns the number of nodes affected by the update operation.
 func (_u *UserUpdate) Save(ctx context.Context) (int, error) {
+	_u.defaults()
 	return withHooks(ctx, _u.sqlSave, _u.mutation, _u.hooks)
 }
 
@@ -121,6 +203,14 @@ func (_u *UserUpdate) Exec(ctx context.Context) error {
 func (_u *UserUpdate) ExecX(ctx context.Context) {
 	if err := _u.Exec(ctx); err != nil {
 		panic(err)
+	}
+}
+
+// defaults sets the default values of the builder before save.
+func (_u *UserUpdate) defaults() {
+	if _, ok := _u.mutation.UpdatedAt(); !ok {
+		v := user.UpdateDefaultUpdatedAt()
+		_u.mutation.SetUpdatedAt(v)
 	}
 }
 
@@ -150,6 +240,9 @@ func (_u *UserUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 				ps[i](selector)
 			}
 		}
+	}
+	if value, ok := _u.mutation.UpdatedAt(); ok {
+		_spec.SetField(user.FieldUpdatedAt, field.TypeTime, value)
 	}
 	if value, ok := _u.mutation.Name(); ok {
 		_spec.SetField(user.FieldName, field.TypeString, value)
@@ -214,6 +307,96 @@ func (_u *UserUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 		edge.Target.Fields = specE.Fields
 		_spec.Edges.Add = append(_spec.Edges.Add, edge)
 	}
+	if _u.mutation.PaidExpensesCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: true,
+			Table:   user.PaidExpensesTable,
+			Columns: []string{user.PaidExpensesColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(expense.FieldID, field.TypeInt),
+			},
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.RemovedPaidExpensesIDs(); len(nodes) > 0 && !_u.mutation.PaidExpensesCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: true,
+			Table:   user.PaidExpensesTable,
+			Columns: []string{user.PaidExpensesColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(expense.FieldID, field.TypeInt),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.PaidExpensesIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: true,
+			Table:   user.PaidExpensesTable,
+			Columns: []string{user.PaidExpensesColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(expense.FieldID, field.TypeInt),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
+	}
+	if _u.mutation.ExpenseSplitsCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: true,
+			Table:   user.ExpenseSplitsTable,
+			Columns: []string{user.ExpenseSplitsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(expensesplit.FieldID, field.TypeInt),
+			},
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.RemovedExpenseSplitsIDs(); len(nodes) > 0 && !_u.mutation.ExpenseSplitsCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: true,
+			Table:   user.ExpenseSplitsTable,
+			Columns: []string{user.ExpenseSplitsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(expensesplit.FieldID, field.TypeInt),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.ExpenseSplitsIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: true,
+			Table:   user.ExpenseSplitsTable,
+			Columns: []string{user.ExpenseSplitsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(expensesplit.FieldID, field.TypeInt),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
+	}
 	if _node, err = sqlgraph.UpdateNodes(ctx, _u.driver, _spec); err != nil {
 		if _, ok := err.(*sqlgraph.NotFoundError); ok {
 			err = &NotFoundError{user.Label}
@@ -232,6 +415,12 @@ type UserUpdateOne struct {
 	fields   []string
 	hooks    []Hook
 	mutation *UserMutation
+}
+
+// SetUpdatedAt sets the "updated_at" field.
+func (_u *UserUpdateOne) SetUpdatedAt(v time.Time) *UserUpdateOne {
+	_u.mutation.SetUpdatedAt(v)
+	return _u
 }
 
 // SetName sets the "name" field.
@@ -277,6 +466,36 @@ func (_u *UserUpdateOne) AddLedgers(v ...*Ledger) *UserUpdateOne {
 	return _u.AddLedgerIDs(ids...)
 }
 
+// AddPaidExpenseIDs adds the "paid_expenses" edge to the Expense entity by IDs.
+func (_u *UserUpdateOne) AddPaidExpenseIDs(ids ...int) *UserUpdateOne {
+	_u.mutation.AddPaidExpenseIDs(ids...)
+	return _u
+}
+
+// AddPaidExpenses adds the "paid_expenses" edges to the Expense entity.
+func (_u *UserUpdateOne) AddPaidExpenses(v ...*Expense) *UserUpdateOne {
+	ids := make([]int, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.AddPaidExpenseIDs(ids...)
+}
+
+// AddExpenseSplitIDs adds the "expense_splits" edge to the ExpenseSplit entity by IDs.
+func (_u *UserUpdateOne) AddExpenseSplitIDs(ids ...int) *UserUpdateOne {
+	_u.mutation.AddExpenseSplitIDs(ids...)
+	return _u
+}
+
+// AddExpenseSplits adds the "expense_splits" edges to the ExpenseSplit entity.
+func (_u *UserUpdateOne) AddExpenseSplits(v ...*ExpenseSplit) *UserUpdateOne {
+	ids := make([]int, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.AddExpenseSplitIDs(ids...)
+}
+
 // Mutation returns the UserMutation object of the builder.
 func (_u *UserUpdateOne) Mutation() *UserMutation {
 	return _u.mutation
@@ -303,6 +522,48 @@ func (_u *UserUpdateOne) RemoveLedgers(v ...*Ledger) *UserUpdateOne {
 	return _u.RemoveLedgerIDs(ids...)
 }
 
+// ClearPaidExpenses clears all "paid_expenses" edges to the Expense entity.
+func (_u *UserUpdateOne) ClearPaidExpenses() *UserUpdateOne {
+	_u.mutation.ClearPaidExpenses()
+	return _u
+}
+
+// RemovePaidExpenseIDs removes the "paid_expenses" edge to Expense entities by IDs.
+func (_u *UserUpdateOne) RemovePaidExpenseIDs(ids ...int) *UserUpdateOne {
+	_u.mutation.RemovePaidExpenseIDs(ids...)
+	return _u
+}
+
+// RemovePaidExpenses removes "paid_expenses" edges to Expense entities.
+func (_u *UserUpdateOne) RemovePaidExpenses(v ...*Expense) *UserUpdateOne {
+	ids := make([]int, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.RemovePaidExpenseIDs(ids...)
+}
+
+// ClearExpenseSplits clears all "expense_splits" edges to the ExpenseSplit entity.
+func (_u *UserUpdateOne) ClearExpenseSplits() *UserUpdateOne {
+	_u.mutation.ClearExpenseSplits()
+	return _u
+}
+
+// RemoveExpenseSplitIDs removes the "expense_splits" edge to ExpenseSplit entities by IDs.
+func (_u *UserUpdateOne) RemoveExpenseSplitIDs(ids ...int) *UserUpdateOne {
+	_u.mutation.RemoveExpenseSplitIDs(ids...)
+	return _u
+}
+
+// RemoveExpenseSplits removes "expense_splits" edges to ExpenseSplit entities.
+func (_u *UserUpdateOne) RemoveExpenseSplits(v ...*ExpenseSplit) *UserUpdateOne {
+	ids := make([]int, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.RemoveExpenseSplitIDs(ids...)
+}
+
 // Where appends a list predicates to the UserUpdate builder.
 func (_u *UserUpdateOne) Where(ps ...predicate.User) *UserUpdateOne {
 	_u.mutation.Where(ps...)
@@ -318,6 +579,7 @@ func (_u *UserUpdateOne) Select(field string, fields ...string) *UserUpdateOne {
 
 // Save executes the query and returns the updated User entity.
 func (_u *UserUpdateOne) Save(ctx context.Context) (*User, error) {
+	_u.defaults()
 	return withHooks(ctx, _u.sqlSave, _u.mutation, _u.hooks)
 }
 
@@ -340,6 +602,14 @@ func (_u *UserUpdateOne) Exec(ctx context.Context) error {
 func (_u *UserUpdateOne) ExecX(ctx context.Context) {
 	if err := _u.Exec(ctx); err != nil {
 		panic(err)
+	}
+}
+
+// defaults sets the default values of the builder before save.
+func (_u *UserUpdateOne) defaults() {
+	if _, ok := _u.mutation.UpdatedAt(); !ok {
+		v := user.UpdateDefaultUpdatedAt()
+		_u.mutation.SetUpdatedAt(v)
 	}
 }
 
@@ -386,6 +656,9 @@ func (_u *UserUpdateOne) sqlSave(ctx context.Context) (_node *User, err error) {
 				ps[i](selector)
 			}
 		}
+	}
+	if value, ok := _u.mutation.UpdatedAt(); ok {
+		_spec.SetField(user.FieldUpdatedAt, field.TypeTime, value)
 	}
 	if value, ok := _u.mutation.Name(); ok {
 		_spec.SetField(user.FieldName, field.TypeString, value)
@@ -448,6 +721,96 @@ func (_u *UserUpdateOne) sqlSave(ctx context.Context) (_node *User, err error) {
 		createE.defaults()
 		_, specE := createE.createSpec()
 		edge.Target.Fields = specE.Fields
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
+	}
+	if _u.mutation.PaidExpensesCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: true,
+			Table:   user.PaidExpensesTable,
+			Columns: []string{user.PaidExpensesColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(expense.FieldID, field.TypeInt),
+			},
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.RemovedPaidExpensesIDs(); len(nodes) > 0 && !_u.mutation.PaidExpensesCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: true,
+			Table:   user.PaidExpensesTable,
+			Columns: []string{user.PaidExpensesColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(expense.FieldID, field.TypeInt),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.PaidExpensesIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: true,
+			Table:   user.PaidExpensesTable,
+			Columns: []string{user.PaidExpensesColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(expense.FieldID, field.TypeInt),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
+	}
+	if _u.mutation.ExpenseSplitsCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: true,
+			Table:   user.ExpenseSplitsTable,
+			Columns: []string{user.ExpenseSplitsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(expensesplit.FieldID, field.TypeInt),
+			},
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.RemovedExpenseSplitsIDs(); len(nodes) > 0 && !_u.mutation.ExpenseSplitsCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: true,
+			Table:   user.ExpenseSplitsTable,
+			Columns: []string{user.ExpenseSplitsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(expensesplit.FieldID, field.TypeInt),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.ExpenseSplitsIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: true,
+			Table:   user.ExpenseSplitsTable,
+			Columns: []string{user.ExpenseSplitsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(expensesplit.FieldID, field.TypeInt),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
 		_spec.Edges.Add = append(_spec.Edges.Add, edge)
 	}
 	_node = &User{config: _u.config}
