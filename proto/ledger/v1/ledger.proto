@@ -82,7 +82,17 @@ message ListExpensesResponse {
   repeated ExpenseView expenses = 5;
 }
 
+message DeleteExpenseRequest {
+  int64 expense_id = 1;
+}
+
+message DeleteExpenseResponse {
+  int64 deleted_expense_id = 1;
+  repeated MemberBalance updated_balances = 2;
+}
+
 service LedgerService {
   rpc CreateExpense(CreateExpenseRequest) returns (CreateExpenseResponse);
   rpc ListExpenses(ListExpensesRequest) returns (ListExpensesResponse);
+  rpc DeleteExpense(DeleteExpenseRequest) returns (DeleteExpenseResponse);
 }

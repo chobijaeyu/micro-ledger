@@ -256,6 +256,71 @@ func (s *LedgerServer) ListExpenses(
 	}, nil
 }
 
+// DeleteExpense 软删除一笔账单，并在同一事务内反向冲正所有受影响成员的余额。
+func (s *LedgerServer) DeleteExpense(
+	ctx context.Context,
+	msg *ledgerv1.DeleteExpenseRequest,
+) (*ledgerv1.DeleteExpenseResponse, error) {
+	if msg.ExpenseId <= 0 {
+		return nil, connect.NewError(connect.CodeInvalidArgument, "expense_id must be positive")
+	}
+
+	tx, err := s.db.Tx(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer func() {
+		if err != nil {
+			_ = tx.Rollback()
+		}
+	}()
+
+	// =========================================================================
+	// [Stage 3 你的 10% 核心手写区] 请关掉 IDE 自动补全，亲手完成以下 4 步：
+	//
+	// 1. 用 tx 查询待删除的 Expense（id = int(msg.ExpenseId)），
+	//    注意必须显式 Eager Load：Ledger、Payer、以及 Splits（含每条 Split 的 Debtor）！
+	//    （查不到或已被软删时直接 return nil, err，拦截器会自动转成 CodeNotFound）
+	//
+	// 2. 计算反向冲正的 balanceDelta（map[int]int64）：
+	//    - 记账时付款人 +total_cents，冲正时付款人应该是 -total_cents
+	//    - 记账时每个分摊人 -share_cents，冲正时每个分摊人应该是 +share_cents
+	//
+	// 3. 在同一个 tx 里：
+	//    - 循环更新受影响成员的 Membership.balance_cents（AddBalanceCents）
+	//    - 软删除该账单下的 ExpenseSplit、ExpenseItem，以及 Expense 本身
+	//      （提示：用 tx.ExpenseSplit.Delete().Where(expensesplit.HasExpenseWith(expense.ID(...))).Exec(ctx)、
+	//       tx.ExpenseItem.Delete().Where(expenseitem.HasExpenseWith(expense.ID(...))).Exec(ctx)
+	//       以及 tx.Expense.DeleteOneID(...).Exec(ctx) —— 都会自动触发你的软删除 Hook！）
+	//
+	// 4. 在 tx.Commit() 之前，重新查出该账本最新的 Memberships（WithUser）赋值给 updatedMemberships，
+	//    然后调用 tx.Commit()！
+	// =========================================================================
+	var updatedMemberships []*ent.Membership
+	_ = tx
+	err = connect.NewError(connect.CodeUnimplemented, "TODO: implement DeleteExpense core transaction")
+	return nil, err
+
+	balances := make([]*ledgerv1.MemberBalance, 0, len(updatedMemberships))
+	for _, m := range updatedMemberships {
+		userName := ""
+		if m.Edges.User != nil {
+			userName = m.Edges.User.Name
+		}
+		balances = append(balances, &ledgerv1.MemberBalance{
+			UserId:       int64(m.UserID),
+			UserName:     userName,
+			Role:         string(m.Role),
+			BalanceCents: m.BalanceCents,
+		})
+	}
+
+	return &ledgerv1.DeleteExpenseResponse{
+		DeletedExpenseId: msg.ExpenseId,
+		UpdatedBalances:  balances,
+	}, nil
+}
+
 func resolveSplitMode(reqMode ledgerv1.SplitMode, ledgerDefault ledger.SplitMode) expense.SplitMode {
 	switch reqMode {
 	case ledgerv1.SplitMode_SPLIT_MODE_POOL_EQUAL:
