@@ -24,6 +24,8 @@ type ExpenseSplit struct {
 	CreatedAt time.Time `json:"created_at,omitempty"`
 	// UpdatedAt holds the value of the "updated_at" field.
 	UpdatedAt time.Time `json:"updated_at,omitempty"`
+	// DeletedAt holds the value of the "deleted_at" field.
+	DeletedAt time.Time `json:"deleted_at,omitempty"`
 	// ShareCents holds the value of the "share_cents" field.
 	ShareCents int64 `json:"share_cents,omitempty"`
 	// Edges holds the relations/edges for other nodes in the graph.
@@ -88,7 +90,7 @@ func (*ExpenseSplit) scanValues(columns []string) ([]any, error) {
 		switch columns[i] {
 		case expensesplit.FieldID, expensesplit.FieldShareCents:
 			values[i] = new(sql.NullInt64)
-		case expensesplit.FieldCreatedAt, expensesplit.FieldUpdatedAt:
+		case expensesplit.FieldCreatedAt, expensesplit.FieldUpdatedAt, expensesplit.FieldDeletedAt:
 			values[i] = new(sql.NullTime)
 		case expensesplit.ForeignKeys[0]: // expense_splits
 			values[i] = new(sql.NullInt64)
@@ -128,6 +130,12 @@ func (_m *ExpenseSplit) assignValues(columns []string, values []any) error {
 				return fmt.Errorf("unexpected type %T for field updated_at", values[i])
 			} else if value.Valid {
 				_m.UpdatedAt = value.Time
+			}
+		case expensesplit.FieldDeletedAt:
+			if value, ok := values[i].(*sql.NullTime); !ok {
+				return fmt.Errorf("unexpected type %T for field deleted_at", values[i])
+			} else if value.Valid {
+				_m.DeletedAt = value.Time
 			}
 		case expensesplit.FieldShareCents:
 			if value, ok := values[i].(*sql.NullInt64); !ok {
@@ -212,6 +220,9 @@ func (_m *ExpenseSplit) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("updated_at=")
 	builder.WriteString(_m.UpdatedAt.Format(time.ANSIC))
+	builder.WriteString(", ")
+	builder.WriteString("deleted_at=")
+	builder.WriteString(_m.DeletedAt.Format(time.ANSIC))
 	builder.WriteString(", ")
 	builder.WriteString("share_cents=")
 	builder.WriteString(fmt.Sprintf("%v", _m.ShareCents))

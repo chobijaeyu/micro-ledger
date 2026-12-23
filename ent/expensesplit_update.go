@@ -37,6 +37,26 @@ func (_u *ExpenseSplitUpdate) SetUpdatedAt(v time.Time) *ExpenseSplitUpdate {
 	return _u
 }
 
+// SetDeletedAt sets the "deleted_at" field.
+func (_u *ExpenseSplitUpdate) SetDeletedAt(v time.Time) *ExpenseSplitUpdate {
+	_u.mutation.SetDeletedAt(v)
+	return _u
+}
+
+// SetNillableDeletedAt sets the "deleted_at" field if the given value is not nil.
+func (_u *ExpenseSplitUpdate) SetNillableDeletedAt(v *time.Time) *ExpenseSplitUpdate {
+	if v != nil {
+		_u.SetDeletedAt(*v)
+	}
+	return _u
+}
+
+// ClearDeletedAt clears the value of the "deleted_at" field.
+func (_u *ExpenseSplitUpdate) ClearDeletedAt() *ExpenseSplitUpdate {
+	_u.mutation.ClearDeletedAt()
+	return _u
+}
+
 // SetShareCents sets the "share_cents" field.
 func (_u *ExpenseSplitUpdate) SetShareCents(v int64) *ExpenseSplitUpdate {
 	_u.mutation.ResetShareCents()
@@ -189,6 +209,12 @@ func (_u *ExpenseSplitUpdate) sqlSave(ctx context.Context) (_node int, err error
 	if value, ok := _u.mutation.UpdatedAt(); ok {
 		_spec.SetField(expensesplit.FieldUpdatedAt, field.TypeTime, value)
 	}
+	if value, ok := _u.mutation.DeletedAt(); ok {
+		_spec.SetField(expensesplit.FieldDeletedAt, field.TypeTime, value)
+	}
+	if _u.mutation.DeletedAtCleared() {
+		_spec.ClearField(expensesplit.FieldDeletedAt, field.TypeTime)
+	}
 	if value, ok := _u.mutation.ShareCents(); ok {
 		_spec.SetField(expensesplit.FieldShareCents, field.TypeInt64, value)
 	}
@@ -305,6 +331,26 @@ type ExpenseSplitUpdateOne struct {
 // SetUpdatedAt sets the "updated_at" field.
 func (_u *ExpenseSplitUpdateOne) SetUpdatedAt(v time.Time) *ExpenseSplitUpdateOne {
 	_u.mutation.SetUpdatedAt(v)
+	return _u
+}
+
+// SetDeletedAt sets the "deleted_at" field.
+func (_u *ExpenseSplitUpdateOne) SetDeletedAt(v time.Time) *ExpenseSplitUpdateOne {
+	_u.mutation.SetDeletedAt(v)
+	return _u
+}
+
+// SetNillableDeletedAt sets the "deleted_at" field if the given value is not nil.
+func (_u *ExpenseSplitUpdateOne) SetNillableDeletedAt(v *time.Time) *ExpenseSplitUpdateOne {
+	if v != nil {
+		_u.SetDeletedAt(*v)
+	}
+	return _u
+}
+
+// ClearDeletedAt clears the value of the "deleted_at" field.
+func (_u *ExpenseSplitUpdateOne) ClearDeletedAt() *ExpenseSplitUpdateOne {
+	_u.mutation.ClearDeletedAt()
 	return _u
 }
 
@@ -489,6 +535,12 @@ func (_u *ExpenseSplitUpdateOne) sqlSave(ctx context.Context) (_node *ExpenseSpl
 	}
 	if value, ok := _u.mutation.UpdatedAt(); ok {
 		_spec.SetField(expensesplit.FieldUpdatedAt, field.TypeTime, value)
+	}
+	if value, ok := _u.mutation.DeletedAt(); ok {
+		_spec.SetField(expensesplit.FieldDeletedAt, field.TypeTime, value)
+	}
+	if _u.mutation.DeletedAtCleared() {
+		_spec.ClearField(expensesplit.FieldDeletedAt, field.TypeTime)
 	}
 	if value, ok := _u.mutation.ShareCents(); ok {
 		_spec.SetField(expensesplit.FieldShareCents, field.TypeInt64, value)

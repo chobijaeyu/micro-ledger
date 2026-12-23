@@ -37,6 +37,26 @@ func (_u *LedgerUpdate) SetUpdatedAt(v time.Time) *LedgerUpdate {
 	return _u
 }
 
+// SetDeletedAt sets the "deleted_at" field.
+func (_u *LedgerUpdate) SetDeletedAt(v time.Time) *LedgerUpdate {
+	_u.mutation.SetDeletedAt(v)
+	return _u
+}
+
+// SetNillableDeletedAt sets the "deleted_at" field if the given value is not nil.
+func (_u *LedgerUpdate) SetNillableDeletedAt(v *time.Time) *LedgerUpdate {
+	if v != nil {
+		_u.SetDeletedAt(*v)
+	}
+	return _u
+}
+
+// ClearDeletedAt clears the value of the "deleted_at" field.
+func (_u *LedgerUpdate) ClearDeletedAt() *LedgerUpdate {
+	_u.mutation.ClearDeletedAt()
+	return _u
+}
+
 // SetName sets the "name" field.
 func (_u *LedgerUpdate) SetName(v string) *LedgerUpdate {
 	_u.mutation.SetName(v)
@@ -244,6 +264,12 @@ func (_u *LedgerUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	if value, ok := _u.mutation.UpdatedAt(); ok {
 		_spec.SetField(ledger.FieldUpdatedAt, field.TypeTime, value)
 	}
+	if value, ok := _u.mutation.DeletedAt(); ok {
+		_spec.SetField(ledger.FieldDeletedAt, field.TypeTime, value)
+	}
+	if _u.mutation.DeletedAtCleared() {
+		_spec.ClearField(ledger.FieldDeletedAt, field.TypeTime)
+	}
 	if value, ok := _u.mutation.Name(); ok {
 		_spec.SetField(ledger.FieldName, field.TypeString, value)
 	}
@@ -420,6 +446,26 @@ type LedgerUpdateOne struct {
 // SetUpdatedAt sets the "updated_at" field.
 func (_u *LedgerUpdateOne) SetUpdatedAt(v time.Time) *LedgerUpdateOne {
 	_u.mutation.SetUpdatedAt(v)
+	return _u
+}
+
+// SetDeletedAt sets the "deleted_at" field.
+func (_u *LedgerUpdateOne) SetDeletedAt(v time.Time) *LedgerUpdateOne {
+	_u.mutation.SetDeletedAt(v)
+	return _u
+}
+
+// SetNillableDeletedAt sets the "deleted_at" field if the given value is not nil.
+func (_u *LedgerUpdateOne) SetNillableDeletedAt(v *time.Time) *LedgerUpdateOne {
+	if v != nil {
+		_u.SetDeletedAt(*v)
+	}
+	return _u
+}
+
+// ClearDeletedAt clears the value of the "deleted_at" field.
+func (_u *LedgerUpdateOne) ClearDeletedAt() *LedgerUpdateOne {
+	_u.mutation.ClearDeletedAt()
 	return _u
 }
 
@@ -659,6 +705,12 @@ func (_u *LedgerUpdateOne) sqlSave(ctx context.Context) (_node *Ledger, err erro
 	}
 	if value, ok := _u.mutation.UpdatedAt(); ok {
 		_spec.SetField(ledger.FieldUpdatedAt, field.TypeTime, value)
+	}
+	if value, ok := _u.mutation.DeletedAt(); ok {
+		_spec.SetField(ledger.FieldDeletedAt, field.TypeTime, value)
+	}
+	if _u.mutation.DeletedAtCleared() {
+		_spec.ClearField(ledger.FieldDeletedAt, field.TypeTime)
 	}
 	if value, ok := _u.mutation.Name(); ok {
 		_spec.SetField(ledger.FieldName, field.TypeString, value)

@@ -22,6 +22,8 @@ type ExpenseItem struct {
 	CreatedAt time.Time `json:"created_at,omitempty"`
 	// UpdatedAt holds the value of the "updated_at" field.
 	UpdatedAt time.Time `json:"updated_at,omitempty"`
+	// DeletedAt holds the value of the "deleted_at" field.
+	DeletedAt time.Time `json:"deleted_at,omitempty"`
 	// Name holds the value of the "name" field.
 	Name string `json:"name,omitempty"`
 	// AmountCents holds the value of the "amount_cents" field.
@@ -73,7 +75,7 @@ func (*ExpenseItem) scanValues(columns []string) ([]any, error) {
 			values[i] = new(sql.NullInt64)
 		case expenseitem.FieldName:
 			values[i] = new(sql.NullString)
-		case expenseitem.FieldCreatedAt, expenseitem.FieldUpdatedAt:
+		case expenseitem.FieldCreatedAt, expenseitem.FieldUpdatedAt, expenseitem.FieldDeletedAt:
 			values[i] = new(sql.NullTime)
 		case expenseitem.ForeignKeys[0]: // expense_items
 			values[i] = new(sql.NullInt64)
@@ -109,6 +111,12 @@ func (_m *ExpenseItem) assignValues(columns []string, values []any) error {
 				return fmt.Errorf("unexpected type %T for field updated_at", values[i])
 			} else if value.Valid {
 				_m.UpdatedAt = value.Time
+			}
+		case expenseitem.FieldDeletedAt:
+			if value, ok := values[i].(*sql.NullTime); !ok {
+				return fmt.Errorf("unexpected type %T for field deleted_at", values[i])
+			} else if value.Valid {
+				_m.DeletedAt = value.Time
 			}
 		case expenseitem.FieldName:
 			if value, ok := values[i].(*sql.NullString); !ok {
@@ -180,6 +188,9 @@ func (_m *ExpenseItem) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("updated_at=")
 	builder.WriteString(_m.UpdatedAt.Format(time.ANSIC))
+	builder.WriteString(", ")
+	builder.WriteString("deleted_at=")
+	builder.WriteString(_m.DeletedAt.Format(time.ANSIC))
 	builder.WriteString(", ")
 	builder.WriteString("name=")
 	builder.WriteString(_m.Name)

@@ -23,6 +23,8 @@ type Expense struct {
 	CreatedAt time.Time `json:"created_at,omitempty"`
 	// UpdatedAt holds the value of the "updated_at" field.
 	UpdatedAt time.Time `json:"updated_at,omitempty"`
+	// DeletedAt holds the value of the "deleted_at" field.
+	DeletedAt time.Time `json:"deleted_at,omitempty"`
 	// Title holds the value of the "title" field.
 	Title string `json:"title,omitempty"`
 	// TotalCents holds the value of the "total_cents" field.
@@ -112,7 +114,7 @@ func (*Expense) scanValues(columns []string) ([]any, error) {
 			values[i] = new(sql.NullInt64)
 		case expense.FieldTitle, expense.FieldSplitMode:
 			values[i] = new(sql.NullString)
-		case expense.FieldCreatedAt, expense.FieldUpdatedAt:
+		case expense.FieldCreatedAt, expense.FieldUpdatedAt, expense.FieldDeletedAt:
 			values[i] = new(sql.NullTime)
 		case expense.ForeignKeys[0]: // expense_payer
 			values[i] = new(sql.NullInt64)
@@ -150,6 +152,12 @@ func (_m *Expense) assignValues(columns []string, values []any) error {
 				return fmt.Errorf("unexpected type %T for field updated_at", values[i])
 			} else if value.Valid {
 				_m.UpdatedAt = value.Time
+			}
+		case expense.FieldDeletedAt:
+			if value, ok := values[i].(*sql.NullTime); !ok {
+				return fmt.Errorf("unexpected type %T for field deleted_at", values[i])
+			} else if value.Valid {
+				_m.DeletedAt = value.Time
 			}
 		case expense.FieldTitle:
 			if value, ok := values[i].(*sql.NullString); !ok {
@@ -249,6 +257,9 @@ func (_m *Expense) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("updated_at=")
 	builder.WriteString(_m.UpdatedAt.Format(time.ANSIC))
+	builder.WriteString(", ")
+	builder.WriteString("deleted_at=")
+	builder.WriteString(_m.DeletedAt.Format(time.ANSIC))
 	builder.WriteString(", ")
 	builder.WriteString("title=")
 	builder.WriteString(_m.Title)

@@ -51,6 +51,20 @@ func (_c *ExpenseSplitCreate) SetNillableUpdatedAt(v *time.Time) *ExpenseSplitCr
 	return _c
 }
 
+// SetDeletedAt sets the "deleted_at" field.
+func (_c *ExpenseSplitCreate) SetDeletedAt(v time.Time) *ExpenseSplitCreate {
+	_c.mutation.SetDeletedAt(v)
+	return _c
+}
+
+// SetNillableDeletedAt sets the "deleted_at" field if the given value is not nil.
+func (_c *ExpenseSplitCreate) SetNillableDeletedAt(v *time.Time) *ExpenseSplitCreate {
+	if v != nil {
+		_c.SetDeletedAt(*v)
+	}
+	return _c
+}
+
 // SetShareCents sets the "share_cents" field.
 func (_c *ExpenseSplitCreate) SetShareCents(v int64) *ExpenseSplitCreate {
 	_c.mutation.SetShareCents(v)
@@ -198,6 +212,10 @@ func (_c *ExpenseSplitCreate) createSpec() (*ExpenseSplit, *sqlgraph.CreateSpec)
 	if value, ok := _c.mutation.UpdatedAt(); ok {
 		_spec.SetField(expensesplit.FieldUpdatedAt, field.TypeTime, value)
 		_node.UpdatedAt = value
+	}
+	if value, ok := _c.mutation.DeletedAt(); ok {
+		_spec.SetField(expensesplit.FieldDeletedAt, field.TypeTime, value)
+		_node.DeletedAt = value
 	}
 	if value, ok := _c.mutation.ShareCents(); ok {
 		_spec.SetField(expensesplit.FieldShareCents, field.TypeInt64, value)

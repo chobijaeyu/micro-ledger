@@ -13,6 +13,7 @@ var (
 		{Name: "id", Type: field.TypeInt, Increment: true},
 		{Name: "created_at", Type: field.TypeTime},
 		{Name: "updated_at", Type: field.TypeTime},
+		{Name: "deleted_at", Type: field.TypeTime, Nullable: true},
 		{Name: "title", Type: field.TypeString},
 		{Name: "total_cents", Type: field.TypeInt64},
 		{Name: "split_mode", Type: field.TypeEnum, Enums: []string{"pool_equal", "itemized"}},
@@ -27,13 +28,13 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "expenses_users_payer",
-				Columns:    []*schema.Column{ExpensesColumns[6]},
+				Columns:    []*schema.Column{ExpensesColumns[7]},
 				RefColumns: []*schema.Column{UsersColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
 			{
 				Symbol:     "expenses_ledgers_expenses",
-				Columns:    []*schema.Column{ExpensesColumns[7]},
+				Columns:    []*schema.Column{ExpensesColumns[8]},
 				RefColumns: []*schema.Column{LedgersColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
@@ -44,6 +45,7 @@ var (
 		{Name: "id", Type: field.TypeInt, Increment: true},
 		{Name: "created_at", Type: field.TypeTime},
 		{Name: "updated_at", Type: field.TypeTime},
+		{Name: "deleted_at", Type: field.TypeTime, Nullable: true},
 		{Name: "name", Type: field.TypeString},
 		{Name: "amount_cents", Type: field.TypeInt64},
 		{Name: "expense_items", Type: field.TypeInt},
@@ -56,7 +58,7 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "expense_items_expenses_items",
-				Columns:    []*schema.Column{ExpenseItemsColumns[5]},
+				Columns:    []*schema.Column{ExpenseItemsColumns[6]},
 				RefColumns: []*schema.Column{ExpensesColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
@@ -67,6 +69,7 @@ var (
 		{Name: "id", Type: field.TypeInt, Increment: true},
 		{Name: "created_at", Type: field.TypeTime},
 		{Name: "updated_at", Type: field.TypeTime},
+		{Name: "deleted_at", Type: field.TypeTime, Nullable: true},
 		{Name: "share_cents", Type: field.TypeInt64},
 		{Name: "expense_splits", Type: field.TypeInt},
 		{Name: "expense_item_splits", Type: field.TypeInt, Nullable: true},
@@ -80,19 +83,19 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "expense_splits_expenses_splits",
-				Columns:    []*schema.Column{ExpenseSplitsColumns[4]},
+				Columns:    []*schema.Column{ExpenseSplitsColumns[5]},
 				RefColumns: []*schema.Column{ExpensesColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
 			{
 				Symbol:     "expense_splits_expense_items_splits",
-				Columns:    []*schema.Column{ExpenseSplitsColumns[5]},
+				Columns:    []*schema.Column{ExpenseSplitsColumns[6]},
 				RefColumns: []*schema.Column{ExpenseItemsColumns[0]},
 				OnDelete:   schema.SetNull,
 			},
 			{
 				Symbol:     "expense_splits_users_debtor",
-				Columns:    []*schema.Column{ExpenseSplitsColumns[6]},
+				Columns:    []*schema.Column{ExpenseSplitsColumns[7]},
 				RefColumns: []*schema.Column{UsersColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
@@ -103,6 +106,7 @@ var (
 		{Name: "id", Type: field.TypeInt, Increment: true},
 		{Name: "created_at", Type: field.TypeTime},
 		{Name: "updated_at", Type: field.TypeTime},
+		{Name: "deleted_at", Type: field.TypeTime, Nullable: true},
 		{Name: "name", Type: field.TypeString},
 		{Name: "split_mode", Type: field.TypeEnum, Enums: []string{"pool_equal", "itemized"}, Default: "pool_equal"},
 	}
@@ -116,6 +120,7 @@ var (
 	MembershipsColumns = []*schema.Column{
 		{Name: "created_at", Type: field.TypeTime},
 		{Name: "updated_at", Type: field.TypeTime},
+		{Name: "deleted_at", Type: field.TypeTime, Nullable: true},
 		{Name: "role", Type: field.TypeEnum, Enums: []string{"owner", "member"}, Default: "member"},
 		{Name: "balance_cents", Type: field.TypeInt64, Default: 0},
 		{Name: "user_id", Type: field.TypeInt},
@@ -125,17 +130,17 @@ var (
 	MembershipsTable = &schema.Table{
 		Name:       "memberships",
 		Columns:    MembershipsColumns,
-		PrimaryKey: []*schema.Column{MembershipsColumns[4], MembershipsColumns[5]},
+		PrimaryKey: []*schema.Column{MembershipsColumns[5], MembershipsColumns[6]},
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "memberships_users_user",
-				Columns:    []*schema.Column{MembershipsColumns[4]},
+				Columns:    []*schema.Column{MembershipsColumns[5]},
 				RefColumns: []*schema.Column{UsersColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
 			{
 				Symbol:     "memberships_ledgers_ledger",
-				Columns:    []*schema.Column{MembershipsColumns[5]},
+				Columns:    []*schema.Column{MembershipsColumns[6]},
 				RefColumns: []*schema.Column{LedgersColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
@@ -146,6 +151,7 @@ var (
 		{Name: "id", Type: field.TypeInt, Increment: true},
 		{Name: "created_at", Type: field.TypeTime},
 		{Name: "updated_at", Type: field.TypeTime},
+		{Name: "deleted_at", Type: field.TypeTime, Nullable: true},
 		{Name: "name", Type: field.TypeString},
 		{Name: "ledger_tags", Type: field.TypeInt},
 	}
@@ -157,7 +163,7 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "tags_ledgers_tags",
-				Columns:    []*schema.Column{TagsColumns[4]},
+				Columns:    []*schema.Column{TagsColumns[5]},
 				RefColumns: []*schema.Column{LedgersColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
@@ -166,7 +172,7 @@ var (
 			{
 				Name:    "tag_name_ledger_tags",
 				Unique:  true,
-				Columns: []*schema.Column{TagsColumns[3], TagsColumns[4]},
+				Columns: []*schema.Column{TagsColumns[4], TagsColumns[5]},
 			},
 		},
 	}
@@ -175,6 +181,7 @@ var (
 		{Name: "id", Type: field.TypeInt, Increment: true},
 		{Name: "created_at", Type: field.TypeTime},
 		{Name: "updated_at", Type: field.TypeTime},
+		{Name: "deleted_at", Type: field.TypeTime, Nullable: true},
 		{Name: "name", Type: field.TypeString},
 		{Name: "email", Type: field.TypeString, Unique: true},
 	}

@@ -51,6 +51,20 @@ func (_c *LedgerCreate) SetNillableUpdatedAt(v *time.Time) *LedgerCreate {
 	return _c
 }
 
+// SetDeletedAt sets the "deleted_at" field.
+func (_c *LedgerCreate) SetDeletedAt(v time.Time) *LedgerCreate {
+	_c.mutation.SetDeletedAt(v)
+	return _c
+}
+
+// SetNillableDeletedAt sets the "deleted_at" field if the given value is not nil.
+func (_c *LedgerCreate) SetNillableDeletedAt(v *time.Time) *LedgerCreate {
+	if v != nil {
+		_c.SetDeletedAt(*v)
+	}
+	return _c
+}
+
 // SetName sets the "name" field.
 func (_c *LedgerCreate) SetName(v string) *LedgerCreate {
 	_c.mutation.SetName(v)
@@ -222,6 +236,10 @@ func (_c *LedgerCreate) createSpec() (*Ledger, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.UpdatedAt(); ok {
 		_spec.SetField(ledger.FieldUpdatedAt, field.TypeTime, value)
 		_node.UpdatedAt = value
+	}
+	if value, ok := _c.mutation.DeletedAt(); ok {
+		_spec.SetField(ledger.FieldDeletedAt, field.TypeTime, value)
+		_node.DeletedAt = value
 	}
 	if value, ok := _c.mutation.Name(); ok {
 		_spec.SetField(ledger.FieldName, field.TypeString, value)

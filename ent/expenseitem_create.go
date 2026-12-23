@@ -50,6 +50,20 @@ func (_c *ExpenseItemCreate) SetNillableUpdatedAt(v *time.Time) *ExpenseItemCrea
 	return _c
 }
 
+// SetDeletedAt sets the "deleted_at" field.
+func (_c *ExpenseItemCreate) SetDeletedAt(v time.Time) *ExpenseItemCreate {
+	_c.mutation.SetDeletedAt(v)
+	return _c
+}
+
+// SetNillableDeletedAt sets the "deleted_at" field if the given value is not nil.
+func (_c *ExpenseItemCreate) SetNillableDeletedAt(v *time.Time) *ExpenseItemCreate {
+	if v != nil {
+		_c.SetDeletedAt(*v)
+	}
+	return _c
+}
+
 // SetName sets the "name" field.
 func (_c *ExpenseItemCreate) SetName(v string) *ExpenseItemCreate {
 	_c.mutation.SetName(v)
@@ -193,6 +207,10 @@ func (_c *ExpenseItemCreate) createSpec() (*ExpenseItem, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.UpdatedAt(); ok {
 		_spec.SetField(expenseitem.FieldUpdatedAt, field.TypeTime, value)
 		_node.UpdatedAt = value
+	}
+	if value, ok := _c.mutation.DeletedAt(); ok {
+		_spec.SetField(expenseitem.FieldDeletedAt, field.TypeTime, value)
+		_node.DeletedAt = value
 	}
 	if value, ok := _c.mutation.Name(); ok {
 		_spec.SetField(expenseitem.FieldName, field.TypeString, value)
