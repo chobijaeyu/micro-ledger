@@ -698,6 +698,102 @@ func (x *ListExpensesResponse) GetExpenses() []*ExpenseView {
 	return nil
 }
 
+type DeleteExpenseRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ExpenseId     int64                  `protobuf:"varint,1,opt,name=expense_id,json=expenseId,proto3" json:"expense_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeleteExpenseRequest) Reset() {
+	*x = DeleteExpenseRequest{}
+	mi := &file_ledger_v1_ledger_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeleteExpenseRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeleteExpenseRequest) ProtoMessage() {}
+
+func (x *DeleteExpenseRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_ledger_v1_ledger_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeleteExpenseRequest.ProtoReflect.Descriptor instead.
+func (*DeleteExpenseRequest) Descriptor() ([]byte, []int) {
+	return file_ledger_v1_ledger_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *DeleteExpenseRequest) GetExpenseId() int64 {
+	if x != nil {
+		return x.ExpenseId
+	}
+	return 0
+}
+
+type DeleteExpenseResponse struct {
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	DeletedExpenseId int64                  `protobuf:"varint,1,opt,name=deleted_expense_id,json=deletedExpenseId,proto3" json:"deleted_expense_id,omitempty"`
+	UpdatedBalances  []*MemberBalance       `protobuf:"bytes,2,rep,name=updated_balances,json=updatedBalances,proto3" json:"updated_balances,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *DeleteExpenseResponse) Reset() {
+	*x = DeleteExpenseResponse{}
+	mi := &file_ledger_v1_ledger_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeleteExpenseResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeleteExpenseResponse) ProtoMessage() {}
+
+func (x *DeleteExpenseResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_ledger_v1_ledger_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeleteExpenseResponse.ProtoReflect.Descriptor instead.
+func (*DeleteExpenseResponse) Descriptor() ([]byte, []int) {
+	return file_ledger_v1_ledger_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *DeleteExpenseResponse) GetDeletedExpenseId() int64 {
+	if x != nil {
+		return x.DeletedExpenseId
+	}
+	return 0
+}
+
+func (x *DeleteExpenseResponse) GetUpdatedBalances() []*MemberBalance {
+	if x != nil {
+		return x.UpdatedBalances
+	}
+	return nil
+}
+
 var File_ledger_v1_ledger_proto protoreflect.FileDescriptor
 
 const file_ledger_v1_ledger_proto_rawDesc = "" +
@@ -756,14 +852,21 @@ const file_ledger_v1_ledger_proto_rawDesc = "" +
 	"ledgerName\x12B\n" +
 	"\x12default_split_mode\x18\x03 \x01(\x0e2\x14.ledger.v1.SplitModeR\x10defaultSplitMode\x124\n" +
 	"\bbalances\x18\x04 \x03(\v2\x18.ledger.v1.MemberBalanceR\bbalances\x122\n" +
-	"\bexpenses\x18\x05 \x03(\v2\x16.ledger.v1.ExpenseViewR\bexpenses*[\n" +
+	"\bexpenses\x18\x05 \x03(\v2\x16.ledger.v1.ExpenseViewR\bexpenses\"5\n" +
+	"\x14DeleteExpenseRequest\x12\x1d\n" +
+	"\n" +
+	"expense_id\x18\x01 \x01(\x03R\texpenseId\"\x8a\x01\n" +
+	"\x15DeleteExpenseResponse\x12,\n" +
+	"\x12deleted_expense_id\x18\x01 \x01(\x03R\x10deletedExpenseId\x12C\n" +
+	"\x10updated_balances\x18\x02 \x03(\v2\x18.ledger.v1.MemberBalanceR\x0fupdatedBalances*[\n" +
 	"\tSplitMode\x12\x1a\n" +
 	"\x16SPLIT_MODE_UNSPECIFIED\x10\x00\x12\x19\n" +
 	"\x15SPLIT_MODE_POOL_EQUAL\x10\x01\x12\x17\n" +
-	"\x13SPLIT_MODE_ITEMIZED\x10\x022\xb4\x01\n" +
+	"\x13SPLIT_MODE_ITEMIZED\x10\x022\x88\x02\n" +
 	"\rLedgerService\x12R\n" +
 	"\rCreateExpense\x12\x1f.ledger.v1.CreateExpenseRequest\x1a .ledger.v1.CreateExpenseResponse\x12O\n" +
-	"\fListExpenses\x12\x1e.ledger.v1.ListExpensesRequest\x1a\x1f.ledger.v1.ListExpensesResponseB%Z#micro-ledger/gen/ledger/v1;ledgerv1b\x06proto3"
+	"\fListExpenses\x12\x1e.ledger.v1.ListExpensesRequest\x1a\x1f.ledger.v1.ListExpensesResponse\x12R\n" +
+	"\rDeleteExpense\x12\x1f.ledger.v1.DeleteExpenseRequest\x1a .ledger.v1.DeleteExpenseResponseB%Z#micro-ledger/gen/ledger/v1;ledgerv1b\x06proto3"
 
 var (
 	file_ledger_v1_ledger_proto_rawDescOnce sync.Once
@@ -778,7 +881,7 @@ func file_ledger_v1_ledger_proto_rawDescGZIP() []byte {
 }
 
 var file_ledger_v1_ledger_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_ledger_v1_ledger_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
+var file_ledger_v1_ledger_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
 var file_ledger_v1_ledger_proto_goTypes = []any{
 	(SplitMode)(0),                // 0: ledger.v1.SplitMode
 	(*ExpenseItemInput)(nil),      // 1: ledger.v1.ExpenseItemInput
@@ -790,6 +893,8 @@ var file_ledger_v1_ledger_proto_goTypes = []any{
 	(*ListExpensesRequest)(nil),   // 7: ledger.v1.ListExpensesRequest
 	(*MemberBalance)(nil),         // 8: ledger.v1.MemberBalance
 	(*ListExpensesResponse)(nil),  // 9: ledger.v1.ListExpensesResponse
+	(*DeleteExpenseRequest)(nil),  // 10: ledger.v1.DeleteExpenseRequest
+	(*DeleteExpenseResponse)(nil), // 11: ledger.v1.DeleteExpenseResponse
 }
 var file_ledger_v1_ledger_proto_depIdxs = []int32{
 	0,  // 0: ledger.v1.CreateExpenseRequest.split_mode:type_name -> ledger.v1.SplitMode
@@ -801,15 +906,18 @@ var file_ledger_v1_ledger_proto_depIdxs = []int32{
 	0,  // 6: ledger.v1.ListExpensesResponse.default_split_mode:type_name -> ledger.v1.SplitMode
 	8,  // 7: ledger.v1.ListExpensesResponse.balances:type_name -> ledger.v1.MemberBalance
 	5,  // 8: ledger.v1.ListExpensesResponse.expenses:type_name -> ledger.v1.ExpenseView
-	2,  // 9: ledger.v1.LedgerService.CreateExpense:input_type -> ledger.v1.CreateExpenseRequest
-	7,  // 10: ledger.v1.LedgerService.ListExpenses:input_type -> ledger.v1.ListExpensesRequest
-	6,  // 11: ledger.v1.LedgerService.CreateExpense:output_type -> ledger.v1.CreateExpenseResponse
-	9,  // 12: ledger.v1.LedgerService.ListExpenses:output_type -> ledger.v1.ListExpensesResponse
-	11, // [11:13] is the sub-list for method output_type
-	9,  // [9:11] is the sub-list for method input_type
-	9,  // [9:9] is the sub-list for extension type_name
-	9,  // [9:9] is the sub-list for extension extendee
-	0,  // [0:9] is the sub-list for field type_name
+	8,  // 9: ledger.v1.DeleteExpenseResponse.updated_balances:type_name -> ledger.v1.MemberBalance
+	2,  // 10: ledger.v1.LedgerService.CreateExpense:input_type -> ledger.v1.CreateExpenseRequest
+	7,  // 11: ledger.v1.LedgerService.ListExpenses:input_type -> ledger.v1.ListExpensesRequest
+	10, // 12: ledger.v1.LedgerService.DeleteExpense:input_type -> ledger.v1.DeleteExpenseRequest
+	6,  // 13: ledger.v1.LedgerService.CreateExpense:output_type -> ledger.v1.CreateExpenseResponse
+	9,  // 14: ledger.v1.LedgerService.ListExpenses:output_type -> ledger.v1.ListExpensesResponse
+	11, // 15: ledger.v1.LedgerService.DeleteExpense:output_type -> ledger.v1.DeleteExpenseResponse
+	13, // [13:16] is the sub-list for method output_type
+	10, // [10:13] is the sub-list for method input_type
+	10, // [10:10] is the sub-list for extension type_name
+	10, // [10:10] is the sub-list for extension extendee
+	0,  // [0:10] is the sub-list for field type_name
 }
 
 func init() { file_ledger_v1_ledger_proto_init() }
@@ -823,7 +931,7 @@ func file_ledger_v1_ledger_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_ledger_v1_ledger_proto_rawDesc), len(file_ledger_v1_ledger_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   9,
+			NumMessages:   11,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

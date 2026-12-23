@@ -29,6 +29,9 @@ const (
 	LedgerServiceCreateExpenseProcedure = "/ledger.v1.LedgerService/CreateExpense"
 	// LedgerServiceListExpensesProcedure is the procedure name of the LedgerService's ListExpenses RPC.
 	LedgerServiceListExpensesProcedure = "/ledger.v1.LedgerService/ListExpenses"
+	// LedgerServiceDeleteExpenseProcedure is the procedure name of the LedgerService's DeleteExpense
+	// RPC.
+	LedgerServiceDeleteExpenseProcedure = "/ledger.v1.LedgerService/DeleteExpense"
 )
 
 var (
@@ -46,12 +49,20 @@ var (
 			Procedure:  LedgerServiceListExpensesProcedure,
 		}
 	})
+	ledgerServiceDeleteExpenseSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_ledger_v1_ledger_proto.Services().ByName("LedgerService").Methods().ByName("DeleteExpense"),
+			Procedure:  LedgerServiceDeleteExpenseProcedure,
+		}
+	})
 )
 
 // LedgerServiceClient is a client for the ledger.v1.LedgerService service.
 type LedgerServiceClient interface {
 	CreateExpense(context.Context, *v1.CreateExpenseRequest) (*v1.CreateExpenseResponse, error)
 	ListExpenses(context.Context, *v1.ListExpensesRequest) (*v1.ListExpensesResponse, error)
+	DeleteExpense(context.Context, *v1.DeleteExpenseRequest) (*v1.DeleteExpenseResponse, error)
 }
 
 // NewLedgerServiceClient constructs a client for the ledger.v1.LedgerService service. Multiple
@@ -64,6 +75,7 @@ func NewLedgerServiceClient(client *connect.Client) LedgerServiceClient {
 type LedgerServiceHandler interface {
 	CreateExpense(context.Context, *v1.CreateExpenseRequest) (*v1.CreateExpenseResponse, error)
 	ListExpenses(context.Context, *v1.ListExpensesRequest) (*v1.ListExpensesResponse, error)
+	DeleteExpense(context.Context, *v1.DeleteExpenseRequest) (*v1.DeleteExpenseResponse, error)
 }
 
 // RegisterLedgerServiceHandler registers svc as the ledger.v1.LedgerService implementation on
@@ -73,6 +85,7 @@ func RegisterLedgerServiceHandler(server *connect.Server, svc LedgerServiceHandl
 	server.Register(
 		connect.Method{Spec: ledgerServiceCreateExpenseSpec(), Handler: adapter.createExpense},
 		connect.Method{Spec: ledgerServiceListExpensesSpec(), Handler: adapter.listExpenses},
+		connect.Method{Spec: ledgerServiceDeleteExpenseSpec(), Handler: adapter.deleteExpense},
 	)
 }
 
@@ -85,6 +98,10 @@ func (UnimplementedLedgerServiceHandler) CreateExpense(context.Context, *v1.Crea
 
 func (UnimplementedLedgerServiceHandler) ListExpenses(context.Context, *v1.ListExpensesRequest) (*v1.ListExpensesResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "ledger.v1.LedgerService.ListExpenses is not implemented")
+}
+
+func (UnimplementedLedgerServiceHandler) DeleteExpense(context.Context, *v1.DeleteExpenseRequest) (*v1.DeleteExpenseResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "ledger.v1.LedgerService.DeleteExpense is not implemented")
 }
 
 type ledgerServiceClient struct {
@@ -102,6 +119,14 @@ func (c *ledgerServiceClient) CreateExpense(ctx context.Context, req *v1.CreateE
 func (c *ledgerServiceClient) ListExpenses(ctx context.Context, req *v1.ListExpensesRequest) (*v1.ListExpensesResponse, error) {
 	var res v1.ListExpensesResponse
 	if err := c.client.CallUnary(ctx, ledgerServiceListExpensesSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *ledgerServiceClient) DeleteExpense(ctx context.Context, req *v1.DeleteExpenseRequest) (*v1.DeleteExpenseResponse, error) {
+	var res v1.DeleteExpenseResponse
+	if err := c.client.CallUnary(ctx, ledgerServiceDeleteExpenseSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -127,6 +152,18 @@ func (h ledgerServiceHandler) listExpenses(ctx context.Context, _ connect.Spec, 
 		return err
 	}
 	res, err := h.svc.ListExpenses(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h ledgerServiceHandler) deleteExpense(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.DeleteExpenseRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.DeleteExpense(ctx, &req)
 	if err != nil {
 		return err
 	}
