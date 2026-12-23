@@ -16,6 +16,7 @@ type Membership struct {
 func (Membership) Mixin() []ent.Mixin {
 	return []ent.Mixin{
 		TimeMixin{},
+		SoftDeleteMixin{},
 	}
 }
 

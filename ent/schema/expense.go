@@ -14,6 +14,7 @@ type Expense struct {
 func (Expense) Mixin() []ent.Mixin {
 	return []ent.Mixin{
 		TimeMixin{},
+		SoftDeleteMixin{},
 	}
 }
 

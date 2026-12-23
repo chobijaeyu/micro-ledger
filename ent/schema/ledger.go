@@ -14,6 +14,7 @@ type Ledger struct {
 func (Ledger) Mixin() []ent.Mixin {
 	return []ent.Mixin{
 		TimeMixin{},
+		SoftDeleteMixin{},
 	}
 }
 

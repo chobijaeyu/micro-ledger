@@ -15,6 +15,7 @@ type Tag struct {
 func (Tag) Mixin() []ent.Mixin {
 	return []ent.Mixin{
 		TimeMixin{},
+		SoftDeleteMixin{},
 	}
 }
 
